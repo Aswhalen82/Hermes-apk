@@ -1,0 +1,185 @@
+package com.hermes.nativeagent
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import com.hermes.nativeagent.core.agent.AgentEngine
+import com.hermes.nativeagent.core.agent.PromptBuilder
+import com.hermes.nativeagent.core.cron.CronScheduler
+import com.hermes.nativeagent.core.llm.ActiveEndpoint
+import com.hermes.nativeagent.core.llm.ProviderRouter
+import com.hermes.nativeagent.core.memory.MemoryManager
+import com.hermes.nativeagent.core.skills.SkillManager
+import com.hermes.nativeagent.core.tools.ApprovalGate
+import com.hermes.nativeagent.core.tools.BuiltinTools
+import com.hermes.nativeagent.core.tools.CronToolBridge
+import com.hermes.nativeagent.core.tools.McpClient
+import com.hermes.nativeagent.core.tools.ToolRegistry
+import com.hermes.nativeagent.data.crypto.KeystoreVault
+import com.hermes.nativeagent.data.db.HermesDatabase
+import com.hermes.nativeagent.data.model.AgentMode
+import com.hermes.nativeagent.data.model.ApiDialect
+import com.hermes.nativeagent.data.model.CronJob
+import com.hermes.nativeagent.data.model.ProviderConfig
+import com.hermes.nativeagent.data.prefs.SettingsRepository
+import java.io.File
+import java.util.UUID
+
+class HermesApp : Application() {
+
+    lateinit var database: HermesDatabase
+        private set
+    lateinit var vault: KeystoreVault
+        private set
+    lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var memoryManager: MemoryManager
+        private set
+    lateinit var skillManager: SkillManager
+        private set
+    lateinit var toolRegistry: ToolRegistry
+        private set
+    lateinit var approvalGate: ApprovalGate
+        private set
+    lateinit var mcpClient: McpClient
+        private set
+    lateinit var providerRouter: ProviderRouter
+        private set
+    lateinit var promptBuilder: PromptBuilder
+        private set
+    lateinit var agentEngine: AgentEngine
+        private set
+    lateinit var cronScheduler: CronScheduler
+        private set
+    lateinit var workspaceDir: File
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannels()
+
+        val hermesHome = File(filesDir, "hermes").apply { mkdirs() }
+        workspaceDir = File(hermesHome, "workspace").apply { mkdirs() }
+
+        database = HermesDatabase(this)
+        vault = KeystoreVault(this)
+        settingsRepository = SettingsRepository(database)
+        memoryManager = MemoryManager(File(hermesHome, "memory"))
+        skillManager = SkillManager(File(hermesHome, "skills"))
+        cronScheduler = CronScheduler(this)
+
+        val httpClient = ProviderRouter.defaultHttpClient()
+        mcpClient = McpClient(httpClient)
+
+        toolRegistry = ToolRegistry(
+            disabledToolsSupplier = { settingsRepository.current.disabledTools },
+            rootEnabledSupplier = { settingsRepository.current.enableRootShell }
+        )
+
+        val cronBridge = object : CronToolBridge {
+            override fun list(): List<CronJob> = database.listCronJobs()
+            override fun create(title: String, prompt: String, intervalMinutes: Long): CronJob {
+                val job = CronJob(
+                    id = UUID.randomUUID().toString(),
+                    title = title.ifBlank { "Tugas Hermes" },
+                    prompt = prompt,
+                    intervalMinutes = intervalMinutes.coerceAtLeast(15L),
+                    enabled = true
+                )
+                database.upsertCronJob(job)
+                cronScheduler.schedule(job.id, job.intervalMinutes)
+                return job
+            }
+
+            override fun delete(idOrTitle: String): Boolean {
+                val match = database.listCronJobs().firstOrNull {
+                    it.id.startsWith(idOrTitle, ignoreCase = true) ||
+                        it.title.equals(idOrTitle, ignoreCase = true)
+                } ?: return false
+                cronScheduler.cancel(match.id)
+                database.deleteCronJob(match.id)
+                return true
+            }
+        }
+
+        BuiltinTools.registerAll(
+            context = this,
+            registry = toolRegistry,
+            workspaceDir = workspaceDir,
+            memoryManager = memoryManager,
+            skillManager = skillManager,
+            cronBridge = cronBridge,
+            httpClient = httpClient
+        )
+
+        approvalGate = ApprovalGate(
+            policySupplier = { settingsRepository.current.approvalPolicy }
+        )
+
+        providerRouter = ProviderRouter(
+            endpointSupplier = { resolveActiveEndpoints() },
+            httpClient = httpClient
+        )
+
+        promptBuilder = PromptBuilder(memoryManager, skillManager)
+        agentEngine = AgentEngine(
+            router = providerRouter,
+            toolRegistry = toolRegistry,
+            approvalGate = approvalGate,
+            promptBuilder = promptBuilder
+        )
+    }
+
+    private fun resolveActiveEndpoints(): List<ActiveEndpoint> {
+        val current = settingsRepository.current
+        if (current.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            return listOf(
+                ActiveEndpoint(
+                    config = ProviderConfig(
+                        id = "remote_gateway",
+                        name = "Hermes Remote Gateway",
+                        dialect = ApiDialect.OPENAI_COMPATIBLE,
+                        baseUrl = current.remoteGatewayUrl,
+                        model = current.remoteGatewayModel.ifBlank { "hermes-agent" },
+                        enabled = true,
+                        supportsTools = false
+                    ),
+                    apiKey = token
+                )
+            )
+        }
+        return database.listProviders()
+            .sortedBy { it.priority }
+            .map { provider ->
+                val key = if (provider.apiKeyRef.isNotBlank()) vault.getSecret(provider.apiKeyRef) else ""
+                ActiveEndpoint(provider, key)
+            }
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_CRON,
+                    getString(R.string.channel_cron_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = getString(R.string.channel_cron_desc) }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_APPROVAL,
+                    getString(R.string.channel_approval_name),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply { description = getString(R.string.channel_approval_desc) }
+            )
+        }
+    }
+
+    companion object {
+        const val CHANNEL_CRON = "hermes_cron_channel"
+        const val CHANNEL_APPROVAL = "hermes_approval_channel"
+    }
+}

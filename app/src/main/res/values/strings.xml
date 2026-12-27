@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermes</string>
+    <string name="channel_cron_name">Tugas Terjadwal</string>
+    <string name="channel_cron_desc">Notifikasi hasil dari tugas cron/terjadwal Hermes Agent</string>
+    <string name="channel_approval_name">Izin Alat</string>
+    <string name="channel_approval_desc">Permintaan konfirmasi sebelum Hermes menjalankan alat berisiko</string>
+</resources>
