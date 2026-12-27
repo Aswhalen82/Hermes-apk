@@ -259,5 +259,9 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     val skinPreset: SkinPreset = SkinPreset.NOUS_DARK,
     val accentSwatch: AccentSwatch = AccentSwatch.NOUS,
-    val autoCompress: Boolean = true
+    val autoCompress: Boolean = true,
+    val executionProfile: com.hermes.nativeagent.core.env.ExecutionProfile =
+        com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX,
+    val chrootPath: String = "/data/local/ubuntu",
+    val rootAlwaysConfirm: Boolean = true
 )

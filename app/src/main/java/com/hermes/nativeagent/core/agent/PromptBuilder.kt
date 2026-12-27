@@ -26,7 +26,7 @@ class PromptBuilder(
             appendLine("- Gunakan `memory_append`/`memory_replace`/`memory_remove` untuk menjaga memori lintas sesi, dan `session_search` untuk mengecek obrolan lama.")
             appendLine("- Gunakan `delegate_task` untuk memecah analisis panjang ke sub-agen fokus.")
             appendLine("- Simpan alur kerja berulang yang terbukti berhasil dengan `skill_save`.")
-            appendLine("- Untuk edit file parsial gunakan `file_patch`; untuk data nyata/web gunakan tool yang sesuai.")
+            appendLine("- Untuk edit file parsial gunakan `file_patch`, mencari file/isi gunakan `file_search`/`file_grep`, dan untuk proses panjang gunakan `shell_bg_start`/`process_list`/`process_log`/`process_kill`.")
             if (user.isNotBlank()) {
                 appendLine()
                 appendLine("## Profil Pengguna (USER.md)")

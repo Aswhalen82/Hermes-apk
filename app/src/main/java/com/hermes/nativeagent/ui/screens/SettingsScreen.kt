@@ -88,6 +88,9 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val fetchedModels by viewModel.fetchedModels.collectAsState()
     val isFetchingModels by viewModel.isFetchingModels.collectAsState()
     val fetchModelsError by viewModel.fetchModelsError.collectAsState()
+    val rootProbe by viewModel.rootProbe.collectAsState()
+    val isProbingRoot by viewModel.isProbingRoot.collectAsState()
+    val gatewayStatus by viewModel.gatewayStatus.collectAsState()
     val ext = HermesTokens.colors
     val clipboard = LocalClipboardManager.current
 
@@ -100,6 +103,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var gatewayUrl by remember(settings.remoteGatewayUrl) { mutableStateOf(settings.remoteGatewayUrl) }
     var gatewayModel by remember(settings.remoteGatewayModel) { mutableStateOf(settings.remoteGatewayModel) }
     var gatewayToken by remember { mutableStateOf("") }
+    var chrootDraft by remember(settings.chrootPath) { mutableStateOf(settings.chrootPath) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -192,14 +196,32 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                viewModel.updateRemoteGateway(gatewayUrl, gatewayModel, gatewayToken)
-                                gatewayToken = ""
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Simpan Gateway")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    viewModel.updateRemoteGateway(gatewayUrl, gatewayModel, gatewayToken)
+                                    gatewayToken = ""
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Simpan Gateway")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.probeRemoteGateway(gatewayUrl, gatewayToken) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.NetworkCheck, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Cek Status")
+                            }
+                        }
+                        gatewayStatus?.let { status ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (status.startsWith("✓")) ext.success else if (status.startsWith("✗")) ext.danger else ext.textMuted
+                            )
                         }
                     }
                 }
@@ -351,15 +373,143 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            // Keamanan & Izin
+            // Lingkungan & Hak Akses (Root / Non-Root / Chroot)
             item {
-                SectionCard("Kebijakan Izin Alat") {
+                SectionCard("Lingkungan & Hak Akses (Root / Non-Root)") {
+                    Text(
+                        text = "Pilih apakah Hermes berjalan aman tanpa root atau diberi akses root (su / Linux chroot).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.textMuted
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    com.hermes.nativeagent.core.env.ExecutionProfile.entries.forEach { profile ->
+                        val selected = settings.executionProfile == profile
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.codeBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else ext.border
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                                .clickable { viewModel.updateExecutionProfile(profile) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = { viewModel.updateExecutionProfile(profile) }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(profile.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                                    Text(profile.description, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = ext.textMuted)
+                                }
+                            }
+                        }
+                    }
+
+                    if (settings.executionProfile == com.hermes.nativeagent.core.env.ExecutionProfile.ROOT_CHROOT) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = chrootDraft,
+                                onValueChange = { chrootDraft = it },
+                                label = { Text("Path Rootfs Chroot") },
+                                placeholder = { Text("/data/local/ubuntu") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.updateChrootPath(chrootDraft)
+                                    viewModel.showToast("Path chroot disimpan.")
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("Simpan") }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+
+                    if (settings.enableRootShell) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Selalu konfirmasi perintah Root", style = MaterialTheme.typography.bodySmall)
+                                Text("Direkomendasikan aktif demi keamanan perangkat", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                            }
+                            Switch(
+                                checked = settings.rootAlwaysConfirm,
+                                onCheckedChange = { viewModel.updateRootAlwaysConfirm(it) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.probeRootEnvironment() },
+                        enabled = !isProbingRoot,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isProbingRoot) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Memeriksa perangkat...")
+                        } else {
+                            Icon(Icons.Rounded.WarningAmber, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Deteksi & Uji Akses Root / Termux / Chroot")
+                        }
+                    }
+
+                    rootProbe?.let { probe ->
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ext.codeBg,
+                            border = BorderStroke(1.dp, ext.border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "Root Manager: ${probe.rootManager}",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(
+                                    text = "Akses su: " + if (probe.granted) "DIIZINKAN (${probe.idOutput})" else "Tidak aktif / ditolak (${probe.idOutput})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (probe.granted) ext.success else ext.warning
+                                )
+                                Text(
+                                    text = "Termux: ${if (probe.termuxDetected) "Terdeteksi" else "Tidak ada"} • Chroot: ${if (probe.chrootReady) "Siap" else "Belum ditemukan"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.textMuted
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = ext.border)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Kebijakan Konfirmasi Alat", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                     ApprovalPolicy.entries.forEach { policy ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.updatePolicy(policy) }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -371,28 +521,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                 Text(policy.description, style = MaterialTheme.typography.bodySmall, color = ext.textMuted)
                             }
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.WarningAmber, null, tint = ext.warning, modifier = Modifier.size(16.dp))
-                                Text("Aktifkan Tool Root (su)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
-                            }
-                            Text(
-                                "Khusus HP rooted. Setiap perintah su selalu meminta konfirmasi manual.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.textMuted
-                            )
-                        }
-                        Switch(
-                            checked = settings.enableRootShell,
-                            onCheckedChange = { viewModel.updateRootShell(it) }
-                        )
                     }
                 }
             }
@@ -537,7 +665,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v1.2.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v1.3.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )

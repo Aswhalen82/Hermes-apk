@@ -8,12 +8,19 @@ data class LlmToolCall(
     val argumentsJson: String
 )
 
+data class ImageAttachment(
+    val mimeType: String,
+    val base64Data: String,
+    val fileName: String = "image.jpg"
+)
+
 data class LlmMessage(
     val role: String, // system, user, assistant, tool
     val content: String = "",
     val toolCalls: List<LlmToolCall> = emptyList(),
     val toolCallId: String? = null,
-    val name: String? = null
+    val name: String? = null,
+    val images: List<ImageAttachment> = emptyList()
 )
 
 data class LlmToolDefinition(

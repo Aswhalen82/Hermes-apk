@@ -89,6 +89,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _fetchModelsError = MutableStateFlow<String?>(null)
     val fetchModelsError: StateFlow<String?> = _fetchModelsError.asStateFlow()
 
+    private val _rootProbe = MutableStateFlow<com.hermes.nativeagent.core.env.RootProbeResult?>(null)
+    val rootProbe: StateFlow<com.hermes.nativeagent.core.env.RootProbeResult?> = _rootProbe.asStateFlow()
+
+    private val _isProbingRoot = MutableStateFlow(false)
+    val isProbingRoot: StateFlow<Boolean> = _isProbingRoot.asStateFlow()
+
+    private val _gatewayStatus = MutableStateFlow<String?>(null)
+    val gatewayStatus: StateFlow<String?> = _gatewayStatus.asStateFlow()
+
     private var activeRunJob: Job? = null
 
     init {
@@ -364,8 +373,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendMessage(rawText: String, onSpeakReply: ((String) -> Unit)? = null) {
-        val text = rawText.trim()
+    fun sendMessage(
+        rawText: String,
+        images: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList(),
+        onSpeakReply: ((String) -> Unit)? = null
+    ) {
+        val text = rawText.trim().ifBlank { if (images.isNotEmpty()) "Jelaskan gambar ini." else "" }
         if (text.isEmpty() || _isRunning.value) return
 
         val sid = _activeSessionId.value ?: createNewSession().id
@@ -405,11 +418,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> text
         }
 
+        val displayContent = if (images.isNotEmpty()) {
+            val tags = images.joinToString(" ") { "📎 ${it.fileName}" }
+            "$text\n\n$tags"
+        } else text
+
         val userMsg = UiMessage(
             id = UUID.randomUUID().toString(),
             sessionId = sid,
             role = MessageRole.USER,
-            content = text,
+            content = displayContent,
             createdAt = now
         )
         db.upsertMessage(userMsg)
@@ -439,6 +457,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     maxSteps = effectiveMaxSteps,
                     temperature = settings.value.temperature,
                     remoteGatewayMode = settings.value.agentMode == AgentMode.REMOTE_GATEWAY,
+                    activeTurnImages = images,
                     callbacks = AgentRunCallbacks(
                         onStatus = { status -> _statusText.value = status },
                         onAssistantUpdated = { updated ->
@@ -768,13 +787,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateMode(mode: AgentMode) = app.settingsRepository.update { it.copy(agentMode = mode) }
     fun updatePolicy(policy: ApprovalPolicy) = app.settingsRepository.update { it.copy(approvalPolicy = policy) }
-    fun updateRootShell(enabled: Boolean) = app.settingsRepository.update { it.copy(enableRootShell = enabled) }
+    fun updateRootShell(enabled: Boolean) = app.settingsRepository.update {
+        it.copy(
+            enableRootShell = enabled,
+            executionProfile = if (!enabled && it.executionProfile != com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX)
+                com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX
+            else it.executionProfile
+        )
+    }
+    fun updateExecutionProfile(profile: com.hermes.nativeagent.core.env.ExecutionProfile) = app.settingsRepository.update {
+        it.copy(
+            executionProfile = profile,
+            enableRootShell = profile != com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX
+        )
+    }
+    fun updateChrootPath(path: String) = app.settingsRepository.update { it.copy(chrootPath = path.trim()) }
+    fun updateRootAlwaysConfirm(always: Boolean) = app.settingsRepository.update { it.copy(rootAlwaysConfirm = always) }
     fun updateTheme(themeMode: ThemeMode) = app.settingsRepository.update { it.copy(themeMode = themeMode) }
     fun updateSkinPreset(preset: com.hermes.nativeagent.data.model.SkinPreset) = app.settingsRepository.update { it.copy(skinPreset = preset) }
     fun updateAccentSwatch(swatch: com.hermes.nativeagent.data.model.AccentSwatch) = app.settingsRepository.update { it.copy(accentSwatch = swatch) }
     fun updateAutoCompress(enabled: Boolean) = app.settingsRepository.update { it.copy(autoCompress = enabled) }
     fun updateAutoTts(enabled: Boolean) = app.settingsRepository.update { it.copy(autoTts = enabled) }
     fun updateMaxSteps(steps: Int) = app.settingsRepository.update { it.copy(maxAgentSteps = steps.coerceIn(2, 24)) }
+
+    fun probeRootEnvironment() {
+        viewModelScope.launch {
+            _isProbingRoot.value = true
+            _rootProbe.value = com.hermes.nativeagent.core.env.EnvironmentManager.probeEnvironment(
+                settings.value.chrootPath
+            )
+            _isProbingRoot.value = false
+        }
+    }
+
+    fun probeRemoteGateway(url: String, tokenInput: String) {
+        viewModelScope.launch {
+            _gatewayStatus.value = "Memeriksa gateway..."
+            val token = tokenInput.trim().ifBlank { vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN) }
+            val res = app.gatewayClient.probe(url, token)
+            _gatewayStatus.value = res.fold(
+                onSuccess = { status ->
+                    "✓ ${status.summary}" +
+                        if (status.skills.isNotEmpty()) "\nSkill: ${status.skills.take(8).joinToString(", ")}" else ""
+                },
+                onFailure = { "✗ ${it.message}" }
+            )
+        }
+    }
+
+    fun installSkillFromUrl(rawUrl: String) {
+        val url = rawUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            showToast("URL skill harus diawali https:// atau http://")
+            return
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val req = okhttp3.Request.Builder().url(url).get().build()
+                com.hermes.nativeagent.core.llm.ProviderRouter.defaultHttpClient()
+                    .newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) error("HTTP ${res.code}")
+                        res.body?.string().orEmpty()
+                    }
+            }.onSuccess { raw ->
+                val slugGuess = url.substringAfterLast('/').substringBeforeLast('.').ifBlank { "skill-hub" }
+                val parsed = com.hermes.nativeagent.core.skills.SkillManager.parseSkillFile(
+                    slug = slugGuess,
+                    raw = raw,
+                    updatedAt = System.currentTimeMillis()
+                )
+                app.skillManager.saveSkill(parsed.name, parsed.description, parsed.tags, parsed.body)
+                _skills.value = app.skillManager.listSkills()
+                showToast("Skill '${parsed.name}' berhasil dipasang.")
+            }.onFailure { err ->
+                showToast("Gagal memasang skill: ${err.message}")
+            }
+        }
+    }
 
     fun updateRemoteGateway(url: String, model: String, tokenInput: String) {
         app.settingsRepository.update {
@@ -805,7 +894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "1.2.0")
+            put("version", "1.3.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

@@ -38,6 +38,7 @@ class AgentEngine(
         temperature: Double,
         remoteGatewayMode: Boolean,
         excludedTools: Set<String> = emptySet(),
+        activeTurnImages: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList(),
         callbacks: AgentRunCallbacks
     ): UiMessage {
         val conversation = mutableListOf<LlmMessage>()
@@ -45,7 +46,9 @@ class AgentEngine(
         if (systemPrompt.isNotBlank()) {
             conversation += LlmMessage(role = "system", content = systemPrompt)
         }
-        sessionHistory.takeLast(28).forEach { msg ->
+        val tail = sessionHistory.takeLast(28)
+        val lastUserIdx = tail.indexOfLast { it.role == MessageRole.USER }
+        tail.forEachIndexed { idx, msg ->
             when (msg.role) {
                 MessageRole.SYSTEM -> if (msg.content.isNotBlank()) {
                     conversation += LlmMessage(
@@ -53,7 +56,11 @@ class AgentEngine(
                         content = "Ringkasan konteks sebelumnya:\n${msg.content}"
                     )
                 }
-                MessageRole.USER -> conversation += LlmMessage(role = "user", content = msg.content)
+                MessageRole.USER -> conversation += LlmMessage(
+                    role = "user",
+                    content = msg.content,
+                    images = if (idx == lastUserIdx) activeTurnImages else emptyList()
+                )
                 MessageRole.ASSISTANT -> if (msg.content.isNotBlank()) {
                     conversation += LlmMessage(role = "assistant", content = msg.content)
                 }

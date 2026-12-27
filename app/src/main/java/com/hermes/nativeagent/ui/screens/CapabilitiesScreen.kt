@@ -288,12 +288,50 @@ private fun SkillsTab(
 ) {
     val skills by viewModel.skills.collectAsState()
     val ext = HermesTokens.colors
+    var skillUrl by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = ext.cardElevated,
+                border = BorderStroke(1.dp, ext.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Pasang Skill dari URL (SKILL.md)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = skillUrl,
+                            onValueChange = { skillUrl = it },
+                            placeholder = { Text("https://raw.githubusercontent.com/.../SKILL.md", fontSize = 11.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.installSkillFromUrl(skillUrl)
+                                skillUrl = ""
+                            },
+                            enabled = skillUrl.startsWith("http"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("Pasang", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
         items(skills, key = { it.slug }) { skill ->
             Surface(
                 shape = RoundedCornerShape(16.dp),

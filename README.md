@@ -1,29 +1,25 @@
 # Hermes Native (Android)
 
-Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — ringan, cepat, tanpa Termux, tanpa PRoot, dan tanpa root wajib (opsional `su` untuk perangkat rooted). Selaras dengan mekanisme dan tema **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)**.
+Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — ringan, cepat, mendukung perangkat **Non-Root** maupun **Root** (`su` & Linux `chroot`). Selaras dengan mekanisme dan tema **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)**.
 
 ## Fitur Utama
 
-- **Skin & Aksen Resmi Hermes** — pilihan skin *Nous Dark*, *Noir OLED*, *Catppuccin*, *Classic Amber*, dan *GitHub Light*, lengkap dengan 10 swatch warna aksen yang bisa diganti lewat Setelan atau perintah `/skin` dan `/accent`.
-- **Auto-Fetch Daftar Model** — ambil daftar model langsung dari endpoint provider (`/v1/models` & fallback `/api/tags` Ollama) lengkap dengan pencarian dan info konteks.
-- **Multi-Provider & Failover Otomatis** — mendukung OpenRouter, Nous Portal, OpenAI, Anthropic, Google Gemini, Mistral, Groq, DeepSeek, Ollama/server lokal, endpoint OpenAI-compatible kustom, dan mode **Remote Hermes Gateway**.
-- **Mekanisme Agen Hermes Lengkap**:
-  - **Rencana Tugas (`todo_write` / `todo_read`)** — checklist progres tampil live di atas komposer.
-  - **Klarifikasi Interaktif (`clarify`)** — kartu opsi tombol langsung di dalam chat saat permintaan ambigu.
-  - **Delegasi Sub-Agen (`delegate_task`)** — pecah analisis panjang ke sub-agen terisolasi.
-  - **Kompresi Konteks (`ContextCompressor` & `/compress`)** — penghitung token live dan checkpoint ringkasan otomatis atau manual.
-  - **Pencarian Lintas Sesi (`session_search`)**, **Fork Sesi (`/fork`)**, **Rename (`/rename`)**, dan **Retry (`/retry`)**.
-  - **Memori Persisten (`SOUL.md`, `USER.md`, `MEMORY.md`)** — tambah, ganti, hapus dengan pratinjau *diff* inline.
-  - **Skill System (`SKILL.md`)** — pemanggilan `/slug` dan pembuatan skill baru oleh agen.
-  - **Perintah Slash Terintegrasi** — `/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`.
-- **Markdown Kaya** — heading, blok kode dengan salin cepat, **tabel**, dan **task checklist** (`- [x]` / `- [ ]`).
-- **Tool Android, MCP & Cron** — file workspace (termasuk `file_patch`), `web_search` & `web_fetch`, info perangkat, clipboard, buka URL, shell lokal (`sh -c`), opsi shell root (`su -c`), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
-
-## Struktur Singkat
-
-- `data/` — model data, penyimpanan SQLite lokal, dan preferensi aplikasi.
-- `core/` — klien streaming LLM, `ModelFetcher`, `ContextCompressor`, `SlashCommands`, `MemoryManager`, `SkillManager`, `ToolRegistry`, `ToolLabels`, `McpClient`, `ClarifyGate`, `TodoStore`, `AgentEngine`, dan `CronScheduler`.
-- `ui/` — skin & aksen Compose, komponen interaktif, navigasi, serta layar Chat, Kapabilitas, Cron, dan Setelan.
+- **Pilihan Lingkungan Root & Non-Root** — deteksi otomatis status perangkat (`Magisk`, `KernelSU`, `APatch`, `Termux`, `chroot`) dengan tombol uji langsung dan pilihan profil:
+  - **Non-Root (Sandbox)** — aman untuk semua perangkat tanpa akses root.
+  - **Root (`su`)** — opsional dengan konfirmasi manual per perintah.
+  - **Root + Chroot Linux** — jalankan perintah di dalam rootfs Linux (Ubuntu/Debian/PocketVPS).
+- **Skin & Aksen Resmi Hermes** — *Nous Dark*, *Noir OLED*, *Catppuccin*, *Classic Amber*, dan *GitHub Light*, lengkap dengan 10 swatch warna aksen (`/skin`, `/accent`).
+- **Auto-Fetch Model & Multi-Provider** — ambil daftar model langsung dari endpoint provider (`/v1/models` & fallback `/api/tags` Ollama), mendukung failover otomatis serta inspeksi status **Remote Hermes Gateway** (`/v1/health`, skill, toolset).
+- **Vision & Lampiran File** — lampirkan gambar (model multimodal) maupun file teks/kode langsung dari komposer chat.
+- **Mekanisme Agen Hermes**:
+  - Rencana tugas live (`todo_write` / `todo_read`) & klarifikasi pilihan ganda interaktif (`clarify`).
+  - Delegasi sub-agen (`delegate_task`) & kompresi konteks otomatis/manual (`/compress`).
+  - Manajemen proses background (`shell_bg_start`, `process_list`, `process_log`, `process_kill`).
+  - Pencarian workspace (`file_search`, `file_grep`, `file_patch`) & lintas sesi (`session_search`).
+  - Memori persisten (`SOUL.md`, `USER.md`, `MEMORY.md`) dengan *diff* inline.
+  - **Skills Hub** — kelola `SKILL.md` lokal maupun pasang langsung dari URL raw GitHub.
+  - 13 perintah slash (`/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`).
+  - Markdown kaya (heading, blok kode, tabel, task checklist), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
 
 ## Build Lokal
 

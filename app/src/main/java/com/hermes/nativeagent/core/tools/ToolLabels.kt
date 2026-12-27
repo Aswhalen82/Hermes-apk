@@ -33,7 +33,13 @@ object ToolLabels {
         "todo_read" to ("Todo" to "lihat rencana"),
         "clarify" to ("Klarifikasi" to "tanya pengguna"),
         "session_search" to ("Sesi" to "cari riwayat"),
-        "delegate_task" to ("Sub-Agent" to "delegasikan tugas")
+        "delegate_task" to ("Sub-Agent" to "delegasikan tugas"),
+        "shell_bg_start" to ("Proses" to "mulai background"),
+        "process_list" to ("Proses" to "daftar"),
+        "process_log" to ("Proses" to "baca log"),
+        "process_kill" to ("Proses" to "hentikan"),
+        "file_search" to ("File" to "cari nama"),
+        "file_grep" to ("File" to "cari isi")
     )
 
     fun format(toolName: String): Pair<String, String> {

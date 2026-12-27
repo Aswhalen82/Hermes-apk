@@ -113,7 +113,24 @@ class OpenAiCompatibleClient(
             request.messages.forEach { msg ->
                 add(buildJsonObject {
                     put("role", msg.role)
-                    if (msg.content.isNotEmpty() || msg.toolCalls.isEmpty()) {
+                    if (msg.images.isNotEmpty()) {
+                        put("content", buildJsonArray {
+                            if (msg.content.isNotBlank()) {
+                                add(buildJsonObject {
+                                    put("type", "text")
+                                    put("text", msg.content)
+                                })
+                            }
+                            msg.images.forEach { img ->
+                                add(buildJsonObject {
+                                    put("type", "image_url")
+                                    put("image_url", buildJsonObject {
+                                        put("url", "data:${img.mimeType};base64,${img.base64Data}")
+                                    })
+                                })
+                            }
+                        })
+                    } else if (msg.content.isNotEmpty() || msg.toolCalls.isEmpty()) {
                         put("content", msg.content)
                     } else {
                         put("content", "")

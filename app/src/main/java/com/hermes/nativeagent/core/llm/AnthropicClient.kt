@@ -163,7 +163,28 @@ class AnthropicClient(
                         else -> {
                             add(buildJsonObject {
                                 put("role", "user")
-                                put("content", msg.content)
+                                if (msg.images.isNotEmpty()) {
+                                    put("content", buildJsonArray {
+                                        msg.images.forEach { img ->
+                                            add(buildJsonObject {
+                                                put("type", "image")
+                                                put("source", buildJsonObject {
+                                                    put("type", "base64")
+                                                    put("media_type", img.mimeType)
+                                                    put("data", img.base64Data)
+                                                })
+                                            })
+                                        }
+                                        if (msg.content.isNotBlank()) {
+                                            add(buildJsonObject {
+                                                put("type", "text")
+                                                put("text", msg.content)
+                                            })
+                                        }
+                                    })
+                                } else {
+                                    put("content", msg.content)
+                                }
                             })
                         }
                     }

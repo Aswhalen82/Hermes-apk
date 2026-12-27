@@ -50,6 +50,10 @@ class HermesApp : Application() {
         private set
     lateinit var modelFetcher: com.hermes.nativeagent.core.llm.ModelFetcher
         private set
+    lateinit var gatewayClient: com.hermes.nativeagent.core.llm.HermesGatewayClient
+        private set
+    lateinit var processRegistry: com.hermes.nativeagent.core.tools.ProcessRegistry
+        private set
     lateinit var providerRouter: ProviderRouter
         private set
     lateinit var promptBuilder: PromptBuilder
@@ -76,10 +80,12 @@ class HermesApp : Application() {
         cronScheduler = CronScheduler(this)
         clarifyGate = com.hermes.nativeagent.core.tools.ClarifyGate()
         todoStore = com.hermes.nativeagent.core.tools.TodoStore()
+        processRegistry = com.hermes.nativeagent.core.tools.ProcessRegistry()
 
         val httpClient = ProviderRouter.defaultHttpClient()
         mcpClient = McpClient(httpClient)
         modelFetcher = com.hermes.nativeagent.core.llm.ModelFetcher(httpClient)
+        gatewayClient = com.hermes.nativeagent.core.llm.HermesGatewayClient(httpClient)
 
         toolRegistry = ToolRegistry(
             disabledToolsSupplier = { settingsRepository.current.disabledTools },
@@ -120,6 +126,21 @@ class HermesApp : Application() {
             skillManager = skillManager,
             cronBridge = cronBridge,
             httpClient = httpClient
+        )
+
+        com.hermes.nativeagent.core.tools.AdvancedParityTools.registerAll(
+            registry = toolRegistry,
+            workspaceDir = workspaceDir,
+            processRegistry = processRegistry,
+            shellPolicySupplier = {
+                val s = settingsRepository.current
+                com.hermes.nativeagent.core.tools.RuntimeShellPolicy(
+                    profile = s.executionProfile,
+                    rootEnabled = s.enableRootShell,
+                    chrootPath = s.chrootPath,
+                    rootAlwaysConfirm = s.rootAlwaysConfirm
+                )
+            }
         )
 
         approvalGate = ApprovalGate(

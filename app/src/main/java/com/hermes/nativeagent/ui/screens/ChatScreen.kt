@@ -28,14 +28,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
@@ -103,6 +106,7 @@ import com.hermes.nativeagent.ui.components.ToolTraceCard
 import com.hermes.nativeagent.ui.components.VoiceController
 import com.hermes.nativeagent.ui.theme.HermesTokens
 import com.hermes.nativeagent.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,10 +132,36 @@ fun ChatScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ext = HermesTokens.colors
     var input by remember { mutableStateOf("") }
+    var attachedImages by remember { mutableStateOf<List<com.hermes.nativeagent.core.llm.ImageAttachment>>(emptyList()) }
     var showQuickSwitch by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                com.hermes.nativeagent.ui.components.AttachmentEncoder.loadImage(context, uri)
+                    .onSuccess { img -> attachedImages = attachedImages + img }
+                    .onFailure { err -> viewModel.showToast("Gagal memuat gambar: ${err.message}") }
+            }
+        }
+    }
+
+    val textFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                com.hermes.nativeagent.ui.components.AttachmentEncoder.loadTextFile(context, uri)
+                    .onSuccess { (name, body) ->
+                        val snippet = "\n\n[File: $name]\n```\n$body\n```"
+                        input = (input + snippet).trimStart()
+                        viewModel.showToast("Lampiran '$name' ditambahkan.")
+                    }
+                    .onFailure { err -> viewModel.showToast("Gagal membaca file: ${err.message}") }
+            }
+        }
+    }
 
     val activeTodos = activeSessionId?.let { todosBySession[it] }.orEmpty()
     val estTokens = remember(messages) { ContextCompressor.estimateHistoryTokens(messages) }
@@ -168,17 +198,19 @@ fun ChatScreen(
     }
     val showSlashMenu = input.startsWith("/") && !input.contains(" ")
 
-    fun dispatchInput(raw: String) {
+    fun dispatchInput(raw: String, imgs: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList()) {
         val text = raw.trim()
-        if (text.isEmpty()) return
-        val handled = viewModel.handleLocalSlashCommand(
-            rawText = text,
-            onOpenSessions = onOpenSessions,
-            onOpenModelSwitch = { showQuickSwitch = true },
-            onExportMarkdown = { md -> clipboard.setText(AnnotatedString(md)) }
-        )
+        if (text.isEmpty() && imgs.isEmpty()) return
+        val handled = if (imgs.isEmpty()) {
+            viewModel.handleLocalSlashCommand(
+                rawText = text,
+                onOpenSessions = onOpenSessions,
+                onOpenModelSwitch = { showQuickSwitch = true },
+                onExportMarkdown = { md -> clipboard.setText(AnnotatedString(md)) }
+            )
+        } else false
         if (!handled) {
-            viewModel.sendMessage(text) { voiceController.speak(it) }
+            viewModel.sendMessage(text, images = imgs) { voiceController.speak(it) }
         }
     }
 
@@ -449,6 +481,39 @@ fun ChatScreen(
             }
         }
 
+        // Attachment chips above composer
+        AnimatedVisibility(visible = attachedImages.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                attachedImages.forEach { img ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Image, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                            Text(img.fileName.take(18), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp), maxLines = 1)
+                            IconButton(
+                                onClick = { attachedImages = attachedImages - img },
+                                modifier = Modifier.size(20.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Hapus lampiran", modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Elevated floating pill composer dock
         Box(
             modifier = Modifier
@@ -468,18 +533,40 @@ fun ChatScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = 2.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     IconButton(
+                        onClick = { imagePicker.launch("image/*") },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = "Lampirkan gambar",
+                            tint = ext.textMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { textFilePicker.launch("*/*") },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachFile,
+                            contentDescription = "Lampirkan file",
+                            tint = ext.textMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = { input = if (input.startsWith("/")) "" else "/" },
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Perintah & skill",
                             tint = if (showSlashMenu) MaterialTheme.colorScheme.primary else ext.textMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
@@ -488,9 +575,9 @@ fun ChatScreen(
                         onValueChange = { input = it },
                         placeholder = {
                             Text(
-                                if (isListening) "Mendengarkan..." else "Pesan atau ketik / ...",
+                                if (isListening) "Mendengarkan..." else "Pesan atau / ...",
                                 color = ext.textDim,
-                                fontSize = 14.5.sp
+                                fontSize = 14.sp
                             )
                         },
                         maxLines = 5,
@@ -523,21 +610,22 @@ fun ChatScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             imageVector = if (isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                             contentDescription = "Input suara",
                             tint = if (isListening) ext.danger else ext.textMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
+                    val canSend = input.isNotBlank() || attachedImages.isNotEmpty()
                     Surface(
                         shape = CircleShape,
                         color = when {
                             isRunning -> ext.danger
-                            input.isNotBlank() -> MaterialTheme.colorScheme.primary
+                            canSend -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.primaryContainer
                         },
                         modifier = Modifier
@@ -548,10 +636,12 @@ fun ChatScreen(
                             onClick = {
                                 if (isRunning) {
                                     viewModel.stopGeneration()
-                                } else if (input.isNotBlank()) {
+                                } else if (canSend) {
                                     val prompt = input
+                                    val imgs = attachedImages
                                     input = ""
-                                    dispatchInput(prompt)
+                                    attachedImages = emptyList()
+                                    dispatchInput(prompt, imgs)
                                 }
                             }
                         ) {
@@ -560,7 +650,7 @@ fun ChatScreen(
                                 contentDescription = if (isRunning) "Hentikan" else "Kirim",
                                 tint = when {
                                     isRunning -> Color.White
-                                    input.isNotBlank() -> MaterialTheme.colorScheme.onPrimary
+                                    canSend -> MaterialTheme.colorScheme.onPrimary
                                     else -> MaterialTheme.colorScheme.primary
                                 },
                                 modifier = Modifier.size(19.dp)
@@ -929,7 +1019,7 @@ private fun ChatBubble(
                             ActionPill(Icons.AutoMirrored.Rounded.VolumeUp, "Bacakan", onSpeak)
                             if (isLastAssistant) {
                                 ActionPill(Icons.Rounded.Refresh, "Ulang", onRetry)
-                                ActionPill(Icons.Rounded.CallSplit, "Fork", onFork)
+                                ActionPill(Icons.AutoMirrored.Rounded.CallSplit, "Fork", onFork)
                             }
                         }
                     }
