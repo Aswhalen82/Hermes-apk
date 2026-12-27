@@ -1,5 +1,6 @@
 package com.hermes.nativeagent.ui.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,14 +12,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,9 +37,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,11 +71,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class NavDest(val label: String, val icon: ImageVector) {
-    CHAT("Chat", Icons.Rounded.ChatBubbleOutline),
-    CAPABILITIES("Kapabilitas", Icons.Rounded.AutoAwesome),
-    CRON("Cron", Icons.Rounded.Schedule),
-    SETTINGS("Setelan", Icons.Rounded.Settings)
+private enum class NavDest(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    CHAT("Chat", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
+    CAPABILITIES("Kapabilitas", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
+    CRON("Cron", Icons.Rounded.Schedule, Icons.Outlined.Schedule),
+    SETTINGS("Setelan", Icons.Rounded.Settings, Icons.Outlined.Settings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,17 +120,39 @@ fun HermesRoot(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
-            ) {
-                NavDest.entries.forEach { dest ->
-                    NavigationBarItem(
-                        selected = currentDest == dest,
-                        onClick = { currentDest = dest },
-                        icon = { Icon(dest.icon, contentDescription = dest.label) },
-                        label = { Text(dest.label, fontSize = 11.sp) }
-                    )
+            Column {
+                HorizontalDivider(color = ext.border, thickness = 0.8.dp)
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    NavDest.entries.forEach { dest ->
+                        val selected = currentDest == dest
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { currentDest = dest },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = dest.label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    dest.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = ext.textMuted,
+                                unselectedTextColor = ext.textMuted
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -139,6 +176,11 @@ fun HermesRoot(
 
     if (showSessionsSheet) {
         val fmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID")) }
+        var search by remember { mutableStateOf("") }
+        val filtered = remember(sessions, search) {
+            val q = search.trim().lowercase()
+            if (q.isEmpty()) sessions else sessions.filter { it.title.lowercase().contains(q) }
+        }
         ModalBottomSheet(
             onDismissRequest = { showSessionsSheet = false },
             containerColor = MaterialTheme.colorScheme.surface
@@ -146,63 +188,90 @@ fun HermesRoot(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Riwayat Sesi", style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = {
-                        viewModel.createNewSession()
-                        showSessionsSheet = false
-                    }) {
+                    Text("Riwayat Sesi (${sessions.size})", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = {
+                            viewModel.createNewSession()
+                            showSessionsSheet = false
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
                         Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("Baru", fontSize = 12.sp)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = ext.border)
-                LazyColumn(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                    items(sessions, key = { it.id }) { session ->
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
+                    placeholder = { Text("Cari obrolan...", fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filtered, key = { it.id }) { session ->
                         val isActive = session.id == activeSessionId
-                        Row(
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else ext.cardElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else ext.border
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     viewModel.selectSession(session.id)
                                     showSessionsSheet = false
                                 }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = session.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${fmt.format(Date(session.updatedAt))} • ${session.mode.label}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = ext.textMuted
-                                )
-                            }
-                            IconButton(onClick = { viewModel.deleteSession(session.id) }) {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Hapus sesi",
-                                    tint = ext.danger,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = session.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${fmt.format(Date(session.updatedAt))} • ${session.mode.label}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = ext.textMuted
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteSession(session.id) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Hapus sesi",
+                                        tint = ext.danger,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
-                        HorizontalDivider(color = ext.border.copy(alpha = 0.5f))
                     }
                 }
             }

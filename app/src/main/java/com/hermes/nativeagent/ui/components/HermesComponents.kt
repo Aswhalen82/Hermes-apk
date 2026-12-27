@@ -1,6 +1,11 @@
 package com.hermes.nativeagent.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,7 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -64,62 +72,126 @@ import com.hermes.nativeagent.ui.theme.HermesTokens
 @Composable
 fun HermesLogo(
     size: Dp = 40.dp,
+    glow: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val container = MaterialTheme.colorScheme.primaryContainer
+    val secondaryAccent = Color(0xFFF8DA99)
     val bg = MaterialTheme.colorScheme.background
+    val glowColor = HermesTokens.colors.amberGlow
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        drawCircle(color = container, radius = w * 0.48f)
+        if (glow) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(glowColor, Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    radius = w * 0.72f
+                ),
+                radius = w * 0.72f
+            )
+        }
         drawCircle(
-            color = primary.copy(alpha = 0.45f),
-            radius = w * 0.48f,
-            style = Stroke(width = w * 0.03f)
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF1A150D), Color(0xFF0E121A)),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            ),
+            radius = w * 0.44f
         )
-        // Left & right stylized Hermes wings
+        drawCircle(
+            brush = Brush.linearGradient(
+                colors = listOf(secondaryAccent.copy(alpha = 0.65f), primary.copy(alpha = 0.2f)),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            ),
+            radius = w * 0.44f,
+            style = Stroke(width = (w * 0.024f).coerceAtLeast(1f))
+        )
         val leftWing = Path().apply {
-            moveTo(w * 0.40f, h * 0.44f)
-            lineTo(w * 0.16f, h * 0.30f)
-            lineTo(w * 0.24f, h * 0.44f)
-            lineTo(w * 0.19f, h * 0.49f)
-            lineTo(w * 0.37f, h * 0.54f)
+            moveTo(w * 0.41f, h * 0.44f)
+            lineTo(w * 0.19f, h * 0.31f)
+            lineTo(w * 0.26f, h * 0.44f)
+            lineTo(w * 0.21f, h * 0.49f)
+            lineTo(w * 0.38f, h * 0.53f)
             close()
         }
         val rightWing = Path().apply {
-            moveTo(w * 0.60f, h * 0.44f)
-            lineTo(w * 0.84f, h * 0.30f)
-            lineTo(w * 0.76f, h * 0.44f)
-            lineTo(w * 0.81f, h * 0.49f)
-            lineTo(w * 0.63f, h * 0.54f)
+            moveTo(w * 0.59f, h * 0.44f)
+            lineTo(w * 0.81f, h * 0.31f)
+            lineTo(w * 0.74f, h * 0.44f)
+            lineTo(w * 0.79f, h * 0.49f)
+            lineTo(w * 0.62f, h * 0.53f)
             close()
         }
         val body = Path().apply {
-            moveTo(w * 0.50f, h * 0.18f)
-            lineTo(w * 0.64f, h * 0.44f)
-            lineTo(w * 0.50f, h * 0.83f)
-            lineTo(w * 0.36f, h * 0.44f)
+            moveTo(w * 0.50f, h * 0.20f)
+            lineTo(w * 0.625f, h * 0.44f)
+            lineTo(w * 0.50f, h * 0.80f)
+            lineTo(w * 0.375f, h * 0.44f)
             close()
         }
         val core = Path().apply {
-            moveTo(w * 0.50f, h * 0.36f)
+            moveTo(w * 0.50f, h * 0.365f)
             lineTo(w * 0.545f, h * 0.45f)
-            lineTo(w * 0.50f, h * 0.55f)
+            lineTo(w * 0.50f, h * 0.545f)
             lineTo(w * 0.455f, h * 0.45f)
             close()
         }
-        drawPath(leftWing, color = primary.copy(alpha = 0.9f))
-        drawPath(rightWing, color = primary.copy(alpha = 0.9f))
-        drawPath(body, color = primary)
+        drawPath(leftWing, color = secondaryAccent.copy(alpha = 0.92f))
+        drawPath(rightWing, color = secondaryAccent.copy(alpha = 0.92f))
+        drawPath(
+            body,
+            brush = Brush.verticalGradient(listOf(secondaryAccent, primary, Color(0xFFC07F19)))
+        )
         drawPath(core, color = bg)
         drawLine(
-            color = Color.White.copy(alpha = 0.85f),
-            start = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.42f),
-            end = androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.49f),
-            strokeWidth = w * 0.04f,
+            color = Color(0xFFFFF4D6),
+            start = Offset(w * 0.50f, h * 0.42f),
+            end = Offset(w * 0.50f, h * 0.49f),
+            strokeWidth = (w * 0.036f).coerceAtLeast(1.2f),
             cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+fun PulsingDot(color: Color, size: Dp = 7.dp) {
+    val transition = rememberInfiniteTransition(label = "pulse")
+    val alpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulseAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .alpha(alpha)
+            .clip(CircleShape)
+            .background(color)
+    )
+}
+
+@Composable
+fun RiskPill(risk: RiskLevel) {
+    val ext = HermesTokens.colors
+    val (fg, bg) = when (risk) {
+        RiskLevel.SAFE -> ext.success to ext.successSoft
+        RiskLevel.MODERATE -> ext.warning to ext.warningSoft
+        RiskLevel.DANGEROUS -> ext.danger to ext.dangerSoft
+    }
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = bg
+    ) {
+        Text(
+            text = risk.label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+            color = fg,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
 }
@@ -134,8 +206,8 @@ fun ThinkingCard(
     val ext = HermesTokens.colors
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = ext.cardElevated,
+        shape = RoundedCornerShape(12.dp),
+        color = ext.cardSubtle,
         border = BorderStroke(1.dp, ext.border),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -144,18 +216,22 @@ fun ThinkingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Psychology,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (isStreaming) {
+                    PulsingDot(MaterialTheme.colorScheme.primary, 7.dp)
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Psychology,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Text(
-                    text = if (isStreaming) "Alur berpikir..." else "Alur berpikir",
+                    text = if (isStreaming) "Menalar langkah..." else "Alur berpikir",
                     style = MaterialTheme.typography.labelMedium,
                     color = ext.textMuted,
                     modifier = Modifier.weight(1f)
@@ -163,7 +239,7 @@ fun ThinkingCard(
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    tint = ext.textMuted,
+                    tint = ext.textDim,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -173,9 +249,10 @@ fun ThinkingCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = ext.textMuted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp
                     ),
-                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
                 )
             }
         }
@@ -193,13 +270,13 @@ fun ToolTraceCard(
     val (tint, softBg, statusLabel) = when (trace.status) {
         ToolStatus.PENDING_APPROVAL -> Triple(ext.warning, ext.warningSoft, "Menunggu")
         ToolStatus.RUNNING -> Triple(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, "Berjalan")
-        ToolStatus.SUCCESS -> Triple(ext.success, ext.successSoft, "${trace.durationMs}ms")
+        ToolStatus.SUCCESS -> Triple(ext.success, ext.successSoft, "${trace.durationMs} ms")
         ToolStatus.ERROR -> Triple(ext.danger, ext.dangerSoft, "Gagal")
         ToolStatus.DENIED -> Triple(ext.danger, ext.dangerSoft, "Ditolak")
     }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ext.cardElevated,
         border = BorderStroke(1.dp, ext.border),
         modifier = modifier.fillMaxWidth()
@@ -209,7 +286,7 @@ fun ToolTraceCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -232,7 +309,7 @@ fun ToolTraceCard(
                 Icon(
                     Icons.Rounded.Terminal,
                     contentDescription = null,
-                    tint = ext.textMuted,
+                    tint = ext.textDim,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
@@ -251,27 +328,27 @@ fun ToolTraceCard(
                         text = statusLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = tint,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    tint = ext.textMuted,
+                    tint = ext.textDim,
                     modifier = Modifier.size(16.dp)
                 )
             }
 
             AnimatedVisibility(visible = expanded) {
                 Column(
-                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (trace.argumentsJson.isNotBlank() && trace.argumentsJson != "{}") {
                         Text(
-                            text = "ARGS",
+                            text = "ARGUMEN",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = ext.textMuted
+                            color = ext.textDim
                         )
                         Text(
                             text = trace.argumentsJson,
@@ -279,18 +356,18 @@ fun ToolTraceCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(ext.codeBg, RoundedCornerShape(6.dp))
+                                .background(ext.codeBg, RoundedCornerShape(8.dp))
                                 .horizontalScroll(rememberScrollState())
-                                .padding(8.dp)
+                                .padding(9.dp)
                         )
                     }
                     if (!trace.diffPreview.isNullOrBlank()) {
                         DiffView(diff = trace.diffPreview)
                     } else if (trace.output.isNotBlank()) {
                         Text(
-                            text = "OUTPUT",
+                            text = "HASIL",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = ext.textMuted
+                            color = ext.textDim
                         )
                         Text(
                             text = trace.output.take(1800),
@@ -298,9 +375,9 @@ fun ToolTraceCard(
                             color = if (trace.status == ToolStatus.ERROR) ext.danger else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(ext.codeBg, RoundedCornerShape(6.dp))
+                                .background(ext.codeBg, RoundedCornerShape(8.dp))
                                 .horizontalScroll(rememberScrollState())
-                                .padding(8.dp)
+                                .padding(9.dp)
                         )
                     }
                 }
@@ -315,8 +392,8 @@ fun DiffView(diff: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(ext.codeBg, RoundedCornerShape(6.dp))
-            .padding(8.dp),
+            .background(ext.codeBg, RoundedCornerShape(8.dp))
+            .padding(9.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         diff.lines().forEach { line ->
@@ -347,9 +424,9 @@ fun ApprovalInlineCard(
     val softBg = if (isDangerous) ext.dangerSoft else ext.warningSoft
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = softBg,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -357,11 +434,11 @@ fun ApprovalInlineCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
@@ -370,7 +447,7 @@ fun ApprovalInlineCard(
                         Icons.Rounded.Security,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -395,7 +472,7 @@ fun ApprovalInlineCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(ext.codeBg, RoundedCornerShape(8.dp))
-                        .padding(8.dp)
+                        .padding(9.dp)
                 )
             }
             Spacer(Modifier.height(10.dp))

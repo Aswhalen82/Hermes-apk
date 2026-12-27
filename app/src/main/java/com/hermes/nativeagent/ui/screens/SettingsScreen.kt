@@ -1,8 +1,10 @@
 package com.hermes.nativeagent.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,16 +22,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +68,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hermes.nativeagent.core.llm.RemoteModelInfo
 import com.hermes.nativeagent.data.model.AgentMode
 import com.hermes.nativeagent.data.model.ApiDialect
 import com.hermes.nativeagent.data.model.ApprovalPolicy
@@ -75,12 +85,17 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
     val providers by viewModel.providers.collectAsState()
     val testStatus by viewModel.testingStatus.collectAsState()
+    val fetchedModels by viewModel.fetchedModels.collectAsState()
+    val isFetchingModels by viewModel.isFetchingModels.collectAsState()
+    val fetchModelsError by viewModel.fetchModelsError.collectAsState()
     val ext = HermesTokens.colors
     val clipboard = LocalClipboardManager.current
 
     var showPresetPicker by remember { mutableStateOf(false) }
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
     var selectedPreset by remember { mutableStateOf<ProviderPreset?>(null) }
+    var quickPickProvider by remember { mutableStateOf<ProviderConfig?>(null) }
+    var showGatewayModelPicker by remember { mutableStateOf(false) }
 
     var gatewayUrl by remember(settings.remoteGatewayUrl) { mutableStateOf(settings.remoteGatewayUrl) }
     var gatewayModel by remember(settings.remoteGatewayModel) { mutableStateOf(settings.remoteGatewayModel) }
@@ -91,7 +106,12 @@ fun SettingsScreen(viewModel: MainViewModel) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("Pengaturan", style = MaterialTheme.typography.titleMedium) }
+                title = {
+                    Column {
+                        Text("Setelan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                        Text("Provider, model, keamanan & tampilan", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = ext.textMuted)
+                    }
+                }
             )
         }
     ) { padding ->
@@ -115,11 +135,11 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     if (settings.agentMode == AgentMode.REMOTE_GATEWAY) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Hubungkan ke gateway OpenAI-compatible dari Hermes Agent di PC/VPS/PocketVPS.",
+                            text = "Hubungkan ke endpoint OpenAI-compatible milik server Hermes Agent.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.textMuted
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = gatewayUrl,
                             onValueChange = { gatewayUrl = it },
@@ -127,69 +147,110 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = gatewayModel,
-                            onValueChange = { gatewayModel = it },
-                            label = { Text("Nama Model") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = gatewayModel,
+                                onValueChange = { gatewayModel = it },
+                                label = { Text("Model") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.clearFetchedModels()
+                                    viewModel.fetchModelsForRemoteGateway(gatewayUrl, gatewayToken)
+                                    showGatewayModelPicker = true
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            ) {
+                                Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = gatewayToken,
                             onValueChange = { gatewayToken = it },
                             label = {
-                                Text(if (viewModel.hasRemoteGatewayToken()) "API Key / Token (tersimpan di Keystore)" else "API Key / Token")
+                                Text(if (viewModel.hasRemoteGatewayToken()) "Token (tersimpan)" else "Token / API Key")
                             },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (isInsecureRemoteHttp(gatewayUrl)) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "⚠ Koneksi HTTP tidak terenkripsi. Gunakan HTTPS atau Tailscale/WireGuard untuk host non-lokal.",
+                                text = "⚠ HTTP tidak terenkripsi. Pakai HTTPS atau VPN/Tailscale untuk host non-lokal.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.warning
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = {
-                            viewModel.updateRemoteGateway(gatewayUrl, gatewayModel, gatewayToken)
-                            gatewayToken = ""
-                        }) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                viewModel.updateRemoteGateway(gatewayUrl, gatewayModel, gatewayToken)
+                                gatewayToken = ""
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
                             Text("Simpan Gateway")
                         }
                     }
                 }
             }
 
-            // Provider List & Failover
+            // Provider List & Auto-Fetch Models
             if (settings.agentMode == AgentMode.LOCAL_AGENT) {
                 item {
-                    SectionCard("Provider AI & Fallback (Keystore AES-256)") {
+                    SectionCard("Provider AI & Fallback") {
                         if (providers.isEmpty()) {
                             Text(
-                                text = "Belum ada provider. Tambahkan OpenRouter, Nous Portal, OpenAI, Anthropic, Mistral, Gemini, Groq, DeepSeek, atau Ollama lokal.",
+                                text = "Tambahkan provider seperti OpenRouter, Nous Portal, OpenAI, Anthropic, Gemini, Mistral, Groq, DeepSeek, atau Ollama lokal. Daftar model bisa diambil otomatis dari API provider.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.textMuted
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 providers.sortedBy { it.priority }.forEachIndexed { idx, provider ->
                                     val hasKey = viewModel.getMaskedKeyStatus(provider)
+                                    val isPrimary = idx == 0 && provider.enabled
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = ext.codeBg,
-                                        border = BorderStroke(1.dp, ext.border),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isPrimary) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else ext.border
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(
+                                                            if (isPrimary) MaterialTheme.colorScheme.primaryContainer
+                                                            else ext.cardElevated
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = provider.name.take(2).uppercase(),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (isPrimary) MaterialTheme.colorScheme.primary else ext.textMuted
+                                                    )
+                                                }
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = "#${idx + 1} ${provider.name}",
@@ -203,10 +264,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
-                                                        text = (if (hasKey) "Key terenkripsi • " else "Tanpa key • ") +
+                                                        text = (if (hasKey) "Kunci aktif • " else "Tanpa kunci • ") +
                                                             if (provider.dialect == ApiDialect.ANTHROPIC_MESSAGES) "Anthropic" else "OpenAI-compatible",
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                        color = ext.textMuted
+                                                        color = ext.textDim
                                                     )
                                                 }
                                                 Switch(
@@ -215,34 +276,52 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                                 )
                                             }
                                             if (isInsecureRemoteHttp(provider.baseUrl)) {
+                                                Spacer(Modifier.height(4.dp))
                                                 Text(
                                                     text = "⚠ Endpoint memakai HTTP non-lokal",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                     color = ext.warning
                                                 )
                                             }
+                                            Spacer(Modifier.height(6.dp))
+                                            HorizontalDivider(color = ext.border.copy(alpha = 0.6f))
                                             Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.End,
+                                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                IconButton(onClick = { viewModel.moveProviderPriority(provider, -1) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Rounded.ArrowUpward, "Naikkan prioritas", modifier = Modifier.size(16.dp))
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.clearFetchedModels()
+                                                        viewModel.fetchModels(provider.dialect, provider.baseUrl, "", provider.apiKeyRef)
+                                                        quickPickProvider = provider
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(15.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Pilih Model", fontSize = 11.5.sp)
                                                 }
-                                                IconButton(onClick = { viewModel.moveProviderPriority(provider, 1) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Rounded.ArrowDownward, "Turunkan prioritas", modifier = Modifier.size(16.dp))
-                                                }
-                                                IconButton(onClick = { viewModel.testProvider(provider) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Rounded.NetworkCheck, "Uji koneksi", modifier = Modifier.size(16.dp), tint = ext.success)
-                                                }
-                                                IconButton(onClick = {
-                                                    selectedPreset = null
-                                                    editingProvider = provider
-                                                }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Rounded.Edit, "Edit", modifier = Modifier.size(16.dp))
-                                                }
-                                                IconButton(onClick = { viewModel.deleteProvider(provider) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Rounded.DeleteOutline, "Hapus", modifier = Modifier.size(16.dp), tint = ext.danger)
+                                                Row {
+                                                    IconButton(onClick = { viewModel.moveProviderPriority(provider, -1) }, modifier = Modifier.size(32.dp)) {
+                                                        Icon(Icons.Rounded.ArrowUpward, "Naik", modifier = Modifier.size(16.dp))
+                                                    }
+                                                    IconButton(onClick = { viewModel.moveProviderPriority(provider, 1) }, modifier = Modifier.size(32.dp)) {
+                                                        Icon(Icons.Rounded.ArrowDownward, "Turun", modifier = Modifier.size(16.dp))
+                                                    }
+                                                    IconButton(onClick = { viewModel.testProvider(provider) }, modifier = Modifier.size(32.dp)) {
+                                                        Icon(Icons.Rounded.NetworkCheck, "Uji", modifier = Modifier.size(16.dp), tint = ext.success)
+                                                    }
+                                                    IconButton(onClick = {
+                                                        selectedPreset = null
+                                                        viewModel.clearFetchedModels()
+                                                        editingProvider = provider
+                                                    }, modifier = Modifier.size(32.dp)) {
+                                                        Icon(Icons.Rounded.Edit, "Edit", modifier = Modifier.size(16.dp))
+                                                    }
+                                                    IconButton(onClick = { viewModel.deleteProvider(provider) }, modifier = Modifier.size(32.dp)) {
+                                                        Icon(Icons.Rounded.DeleteOutline, "Hapus", modifier = Modifier.size(16.dp), tint = ext.danger)
+                                                    }
                                                 }
                                             }
                                         }
@@ -250,8 +329,12 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = { showPresetPicker = true }) {
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { showPresetPicker = true },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Tambah Provider")
@@ -301,7 +384,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                 Text("Aktifkan Tool Root (su)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                             }
                             Text(
-                                "Khusus HP rooted (Magisk/KernelSU). Setiap perintah `su` selalu meminta konfirmasi manual.",
+                                "Khusus HP rooted. Setiap perintah su selalu meminta konfirmasi manual.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.textMuted
                             )
@@ -316,7 +399,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
             // Tampilan & Agen
             item {
-                SectionCard("Tampilan & Perilaku Agent") {
+                SectionCard("Tampilan & Perilaku Agen") {
                     Text("Tema", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
@@ -352,20 +435,26 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
             // Backup & Info
             item {
-                SectionCard("Backup & Tentang") {
+                SectionCard("Ekspor & Info") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(viewModel.exportFullBackupJson()))
-                            viewModel.showToast("Backup JSON (tanpa API key) disalin ke clipboard.")
-                        }) {
-                            Icon(Icons.Rounded.Key, null, modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(viewModel.exportFullBackupJson()))
+                                viewModel.showToast("Backup konfigurasi (JSON) disalin.")
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Salin Backup JSON", fontSize = 12.sp)
+                            Text("Salin JSON", fontSize = 12.sp)
                         }
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(viewModel.exportActiveSessionMarkdown()))
-                            viewModel.showToast("Obrolan aktif disalin sebagai Markdown.")
-                        }) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(viewModel.exportActiveSessionMarkdown()))
+                                viewModel.showToast("Obrolan aktif disalin sebagai Markdown.")
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
                             Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Salin Chat MD", fontSize = 12.sp)
@@ -373,7 +462,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v1.0.0 • MIT License\nTerinspirasi oleh NousResearch/hermes-agent. Semua API key disegel di Android Keystore (AES-256-GCM) dan tidak pernah masuk ke backup.",
+                        text = "Hermes Native v1.1.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )
@@ -385,22 +474,50 @@ fun SettingsScreen(viewModel: MainViewModel) {
     if (showPresetPicker) {
         AlertDialog(
             onDismissRequest = { showPresetPicker = false },
-            title = { Text("Pilih Preset Provider") },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Pilih Provider") },
             text = {
-                LazyColumn(modifier = Modifier.height(320.dp)) {
+                LazyColumn(
+                    modifier = Modifier.height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     items(ProviderPresets.all, key = { it.id }) { preset ->
-                        Column(
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.cardElevated,
+                            border = BorderStroke(1.dp, ext.border),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    viewModel.clearFetchedModels()
                                     selectedPreset = preset
                                     editingProvider = null
                                     showPresetPicker = false
                                 }
-                                .padding(vertical = 10.dp, horizontal = 4.dp)
                         ) {
-                            Text(preset.name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                            Text(preset.baseUrl, style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                            Row(
+                                modifier = Modifier.padding(11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        preset.name.take(2).uppercase(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(preset.name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                    Text(preset.baseUrl, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
@@ -417,7 +534,14 @@ fun SettingsScreen(viewModel: MainViewModel) {
             existing = editingProvider,
             preset = selectedPreset,
             hasStoredKey = editingProvider?.let { viewModel.getMaskedKeyStatus(it) } == true,
+            fetchedModels = fetchedModels,
+            isFetchingModels = isFetchingModels,
+            fetchModelsError = fetchModelsError,
+            onFetchModels = { dialect, url, keyInput ->
+                viewModel.fetchModels(dialect, url, keyInput, editingProvider?.apiKeyRef.orEmpty())
+            },
             onDismiss = {
+                viewModel.clearFetchedModels()
                 editingProvider = null
                 selectedPreset = null
             },
@@ -431,8 +555,49 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     apiKeyInput = key,
                     supportsTools = tools
                 )
+                viewModel.clearFetchedModels()
                 editingProvider = null
                 selectedPreset = null
+            }
+        )
+    }
+
+    quickPickProvider?.let { provider ->
+        ModelPickerDialog(
+            title = "Model • ${provider.name}",
+            models = fetchedModels,
+            isLoading = isFetchingModels,
+            error = fetchModelsError,
+            currentModel = provider.model,
+            onRefresh = {
+                viewModel.fetchModels(provider.dialect, provider.baseUrl, "", provider.apiKeyRef)
+            },
+            onSelect = { modelId ->
+                viewModel.updateProviderModel(provider, modelId)
+                quickPickProvider = null
+            },
+            onDismiss = {
+                quickPickProvider = null
+                viewModel.clearFetchedModels()
+            }
+        )
+    }
+
+    if (showGatewayModelPicker) {
+        ModelPickerDialog(
+            title = "Model • Remote Gateway",
+            models = fetchedModels,
+            isLoading = isFetchingModels,
+            error = fetchModelsError,
+            currentModel = gatewayModel,
+            onRefresh = { viewModel.fetchModelsForRemoteGateway(gatewayUrl, gatewayToken) },
+            onSelect = { modelId ->
+                gatewayModel = modelId
+                showGatewayModelPicker = false
+            },
+            onDismiss = {
+                showGatewayModelPicker = false
+                viewModel.clearFetchedModels()
             }
         )
     }
@@ -445,7 +610,7 @@ private fun SectionCard(
 ) {
     val ext = HermesTokens.colors
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = ext.cardElevated,
         border = BorderStroke(1.dp, ext.border),
         modifier = Modifier.fillMaxWidth()
@@ -467,6 +632,10 @@ private fun ProviderEditorDialog(
     existing: ProviderConfig?,
     preset: ProviderPreset?,
     hasStoredKey: Boolean,
+    fetchedModels: List<RemoteModelInfo>,
+    isFetchingModels: Boolean,
+    fetchModelsError: String?,
+    onFetchModels: (ApiDialect, String, String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, ApiDialect, String, String, String, Boolean) -> Unit
 ) {
@@ -476,15 +645,16 @@ private fun ProviderEditorDialog(
     var apiKey by remember { mutableStateOf("") }
     var dialect by remember { mutableStateOf(existing?.dialect ?: preset?.dialect ?: ApiDialect.OPENAI_COMPATIBLE) }
     var supportsTools by remember { mutableStateOf(existing?.supportsTools ?: true) }
+    var showModelPicker by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(if (existing == null) "Tambah Provider" else "Edit Provider") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
@@ -494,6 +664,39 @@ private fun ProviderEditorDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = model,
+                        onValueChange = { model = it },
+                        label = { Text("Model ID") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            onFetchModels(dialect, baseUrl, apiKey)
+                            showModelPicker = true
+                        },
+                        enabled = baseUrl.startsWith("http") && !isFetchingModels,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 14.dp)
+                    ) {
+                        if (isFetchingModels) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Sync, contentDescription = "Ambil daftar model", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Text(
+                    text = "Ketuk ikon sinkron untuk mengambil daftar model langsung dari API provider.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = HermesTokens.colors.textDim
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -525,6 +728,172 @@ private fun ProviderEditorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+
+    if (showModelPicker) {
+        ModelPickerDialog(
+            title = "Pilih Model • ${name.ifBlank { "Provider" }}",
+            models = fetchedModels,
+            isLoading = isFetchingModels,
+            error = fetchModelsError,
+            currentModel = model,
+            onRefresh = { onFetchModels(dialect, baseUrl, apiKey) },
+            onSelect = { chosen ->
+                model = chosen
+                showModelPicker = false
+            },
+            onDismiss = { showModelPicker = false }
+        )
+    }
+}
+
+@Composable
+fun ModelPickerDialog(
+    title: String,
+    models: List<RemoteModelInfo>,
+    isLoading: Boolean,
+    error: String?,
+    currentModel: String,
+    onRefresh: () -> Unit,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ext = HermesTokens.colors
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(models, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) models
+        else models.filter {
+            it.id.lowercase().contains(q) || it.displayName.lowercase().contains(q)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRefresh, enabled = !isLoading, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Muat ulang", modifier = Modifier.size(18.dp))
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp)) },
+                    placeholder = { Text("Cari model (${models.size})...", fontSize = 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                when {
+                    isLoading -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Mengambil daftar model...", style = MaterialTheme.typography.bodySmall, color = ext.textMuted)
+                        }
+                    }
+                    !error.isNullOrBlank() -> {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ext.dangerSoft,
+                            border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.danger,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    filtered.isEmpty() -> {
+                        Text(
+                            text = if (models.isEmpty()) "Belum ada model ditemukan." else "Tidak cocok dengan \"$query\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.textMuted,
+                            modifier = Modifier.padding(vertical = 18.dp)
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().height(300.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            items(filtered, key = { it.id }) { info ->
+                                val selected = info.id == currentModel
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.codeBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else ext.border
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelect(info.id) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = info.displayName,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (info.displayName != info.id || info.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = buildList {
+                                                        if (info.displayName != info.id) add(info.id)
+                                                        if (info.subtitle.isNotBlank()) add(info.subtitle)
+                                                    }.joinToString(" • "),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                    color = ext.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (selected) {
+                                            Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
         }
     )
 }

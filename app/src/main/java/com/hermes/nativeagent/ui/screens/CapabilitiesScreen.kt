@@ -2,7 +2,9 @@ package com.hermes.nativeagent.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,13 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
@@ -32,8 +41,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hermes.nativeagent.data.model.MemoryDocument
 import com.hermes.nativeagent.data.model.SkillDoc
+import com.hermes.nativeagent.ui.components.RiskPill
 import com.hermes.nativeagent.ui.theme.HermesTokens
 import com.hermes.nativeagent.ui.viewmodel.MainViewModel
 
@@ -65,25 +75,53 @@ fun CapabilitiesScreen(viewModel: MainViewModel) {
     var showAddSkill by remember { mutableStateOf(false) }
     var editingSkill by remember { mutableStateOf<SkillDoc?>(null) }
     var showAddMcp by remember { mutableStateOf(false) }
+    val ext = HermesTokens.colors
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
+            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                    title = { Text("Kapabilitas", style = MaterialTheme.typography.titleMedium) }
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    title = {
+                        Column {
+                            Text("Kapabilitas", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                            Text("Memori, skill reusable, tool & server MCP", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = ext.textMuted)
+                        }
+                    }
                 )
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.surface
+                // Pill-style segmented tab bar
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ext.codeBg,
+                    border = BorderStroke(1.dp, ext.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    tabs.forEachIndexed { idx, label ->
-                        Tab(
-                            selected = selectedTab == idx,
-                            onClick = { selectedTab = idx },
-                            text = { Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-                        )
+                    Row(modifier = Modifier.padding(4.dp)) {
+                        tabs.forEachIndexed { idx, label ->
+                            val selected = selectedTab == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                    )
+                                    .clickable { selectedTab = idx }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.textMuted
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -100,7 +138,8 @@ fun CapabilitiesScreen(viewModel: MainViewModel) {
                         }
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Tambah")
                 }
@@ -155,8 +194,13 @@ private fun MemoryTab(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(docs, key = { it.fileName }) { doc ->
+            val icon = when (doc.fileName) {
+                "SOUL.md" -> Icons.Rounded.Psychology
+                "USER.md" -> Icons.Rounded.Person
+                else -> Icons.Rounded.Memory
+            }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = ext.cardElevated,
                 border = BorderStroke(1.dp, ext.border),
                 modifier = Modifier.fillMaxWidth()
@@ -165,13 +209,22 @@ private fun MemoryTab(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(doc.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp))
+                            Text(doc.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp))
                             Text(
-                                text = "${doc.content.lines().size} baris",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${doc.content.lines().size} baris • sinkron ke prompt sistem",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = ext.textMuted
                             )
                         }
@@ -179,17 +232,17 @@ private fun MemoryTab(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = doc.content.trim().ifBlank { "(kosong)" },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 8,
+                        maxLines = 7,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(ext.codeBg, RoundedCornerShape(8.dp))
-                            .padding(10.dp)
+                            .background(ext.codeBg, RoundedCornerShape(10.dp))
+                            .padding(11.dp)
                     )
                 }
             }
@@ -200,6 +253,7 @@ private fun MemoryTab(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         var draft by remember(doc.fileName) { mutableStateOf(doc.content) }
         AlertDialog(
             onDismissRequest = { editingDoc = null },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(doc.fileName) },
             text = {
                 OutlinedTextField(
@@ -215,7 +269,7 @@ private fun MemoryTab(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                     editingDoc = null
                 }) {
                     Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text("Simpan")
                 }
             },
@@ -237,12 +291,12 @@ private fun SkillsTab(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(skills, key = { it.slug }) { skill ->
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = ext.cardElevated,
                 border = BorderStroke(1.dp, ext.border),
                 modifier = Modifier.fillMaxWidth()
@@ -250,32 +304,59 @@ private fun SkillsTab(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
+                            Text(skill.name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp))
                             Text(
-                                text = skill.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp)
-                            )
-                            Text(
-                                text = "/${skill.slug}" + if (skill.isBuiltIn) " • bawaan" else "",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "/${skill.slug}" + if (skill.isBuiltIn) " • bawaan" else " • kustom",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        IconButton(onClick = { onEdit(skill) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Edit skill", tint = ext.textMuted)
+                        IconButton(onClick = { onEdit(skill) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit skill", tint = ext.textMuted, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { viewModel.deleteSkill(skill.slug) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus", tint = ext.danger)
+                        IconButton(onClick = { viewModel.deleteSkill(skill.slug) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus", tint = ext.danger, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (skill.description.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = skill.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (skill.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            skill.tags.take(4).forEach { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = ext.codeBg,
+                                    border = BorderStroke(1.dp, ext.border)
+                                ) {
+                                    Text(
+                                        text = "#$tag",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = ext.textMuted,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -292,26 +373,29 @@ private fun ToolsMcpTab(viewModel: MainViewModel, modifier: Modifier = Modifier)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text(
-                text = "Server MCP (Streamable HTTP)",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Hub, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                Text(
+                    text = "Server MCP (Streamable HTTP)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
         if (mcpServers.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = ext.cardElevated,
                     border = BorderStroke(1.dp, ext.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Belum ada server MCP. Tekan + untuk menghubungkan server JSON-RPC HTTP eksternal.",
+                        text = "Belum ada server MCP terhubung. Ketuk tombol + untuk menambahkan endpoint JSON-RPC HTTP eksternal.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted,
                         modifier = Modifier.padding(14.dp)
@@ -321,13 +405,13 @@ private fun ToolsMcpTab(viewModel: MainViewModel, modifier: Modifier = Modifier)
         } else {
             items(mcpServers, key = { it.id }) { server ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = ext.cardElevated,
                     border = BorderStroke(1.dp, ext.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -348,31 +432,40 @@ private fun ToolsMcpTab(viewModel: MainViewModel, modifier: Modifier = Modifier)
 
         item {
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Daftar Tool (${tools.size})",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Description, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                Text(
+                    text = "Tool Bawaan (${tools.size})",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
         items(tools, key = { it.name }) { tool ->
             val enabled = tool.name !in settings.disabledTools && (!tool.isRootOnly || settings.enableRootShell)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = ext.cardElevated,
                 border = BorderStroke(1.dp, ext.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${tool.name} • ${tool.riskLevel.label}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = tool.name,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            RiskPill(tool.riskLevel)
+                        }
                         Text(
                             text = tool.description,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
@@ -405,6 +498,7 @@ private fun SkillEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(if (initial == null) "Skill Baru" else "Edit Skill") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,6 +531,7 @@ private fun AddMcpDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Tambah Server MCP") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

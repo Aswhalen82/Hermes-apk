@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.hermes.nativeagent.HermesApp
 import com.hermes.nativeagent.core.agent.AgentRunCallbacks
 import com.hermes.nativeagent.core.llm.ActiveEndpoint
+import com.hermes.nativeagent.core.llm.RemoteModelInfo
 import com.hermes.nativeagent.core.tools.ApprovalDecision
 import com.hermes.nativeagent.core.tools.McpClient
 import com.hermes.nativeagent.data.model.AgentMode
@@ -76,6 +77,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _testingStatus = MutableStateFlow<String?>(null)
     val testingStatus: StateFlow<String?> = _testingStatus.asStateFlow()
+
+    private val _fetchedModels = MutableStateFlow<List<RemoteModelInfo>>(emptyList())
+    val fetchedModels: StateFlow<List<RemoteModelInfo>> = _fetchedModels.asStateFlow()
+
+    private val _isFetchingModels = MutableStateFlow(false)
+    val isFetchingModels: StateFlow<Boolean> = _isFetchingModels.asStateFlow()
+
+    private val _fetchModelsError = MutableStateFlow<String?>(null)
+    val fetchModelsError: StateFlow<String?> = _fetchModelsError.asStateFlow()
 
     private var activeRunJob: Job? = null
 
@@ -345,6 +355,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _testingStatus.value = null
     }
 
+    fun clearFetchedModels() {
+        _fetchedModels.value = emptyList()
+        _fetchModelsError.value = null
+    }
+
+    fun fetchModels(
+        dialect: ApiDialect,
+        baseUrl: String,
+        apiKeyInput: String,
+        existingApiKeyRef: String = ""
+    ) {
+        if (baseUrl.isBlank()) {
+            _fetchModelsError.value = "Isi Base URL terlebih dahulu."
+            return
+        }
+        viewModelScope.launch {
+            _isFetchingModels.value = true
+            _fetchModelsError.value = null
+            val resolvedKey = apiKeyInput.trim().ifBlank {
+                if (existingApiKeyRef.isNotBlank()) vault.getSecret(existingApiKeyRef) else ""
+            }
+            val result = app.modelFetcher.fetchModels(dialect, baseUrl, resolvedKey)
+            result.onSuccess { list ->
+                _fetchedModels.value = list
+                if (list.isEmpty()) {
+                    _fetchModelsError.value = "Endpoint merespons tapi daftar model kosong."
+                }
+            }.onFailure { err ->
+                _fetchedModels.value = emptyList()
+                _fetchModelsError.value = err.message ?: "Gagal mengambil daftar model."
+            }
+            _isFetchingModels.value = false
+        }
+    }
+
+    fun fetchModelsForRemoteGateway(url: String, tokenInput: String) {
+        fetchModels(
+            dialect = ApiDialect.OPENAI_COMPATIBLE,
+            baseUrl = url,
+            apiKeyInput = tokenInput,
+            existingApiKeyRef = SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN
+        )
+    }
+
+    fun updateProviderModel(provider: ProviderConfig, modelId: String) {
+        val clean = modelId.trim()
+        if (clean.isBlank()) return
+        db.upsertProvider(provider.copy(model = clean))
+        _providers.value = db.listProviders()
+        showToast("Model ${provider.name} diubah ke $clean")
+    }
+
+    fun promoteProviderPrimary(provider: ProviderConfig) {
+        val ordered = _providers.value.sortedBy { it.priority }.toMutableList()
+        if (ordered.removeAll { it.id == provider.id }) {
+            ordered.add(0, provider.copy(enabled = true))
+            ordered.forEachIndexed { idx, p -> db.upsertProvider(p.copy(priority = idx)) }
+            _providers.value = db.listProviders()
+            showToast("Provider aktif: ${provider.name}")
+        }
+    }
+
+    fun activeDisplayModel(): Pair<String, String> {
+        val s = settings.value
+        if (s.agentMode == AgentMode.REMOTE_GATEWAY) {
+            return "Remote Gateway" to s.remoteGatewayModel.ifBlank { "hermes-agent" }
+        }
+        val active = _providers.value.sortedBy { it.priority }.firstOrNull { it.enabled }
+        return if (active != null) active.name to active.model else "Belum diatur" to "Pilih model"
+    }
+
     // --- Memory & Skills ---
 
     fun saveMemory(fileName: String, content: String) {
@@ -498,7 +579,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "1.0.0")
+            put("version", "1.1.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

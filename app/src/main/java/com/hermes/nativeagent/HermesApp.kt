@@ -44,6 +44,8 @@ class HermesApp : Application() {
         private set
     lateinit var mcpClient: McpClient
         private set
+    lateinit var modelFetcher: com.hermes.nativeagent.core.llm.ModelFetcher
+        private set
     lateinit var providerRouter: ProviderRouter
         private set
     lateinit var promptBuilder: PromptBuilder
@@ -71,6 +73,7 @@ class HermesApp : Application() {
 
         val httpClient = ProviderRouter.defaultHttpClient()
         mcpClient = McpClient(httpClient)
+        modelFetcher = com.hermes.nativeagent.core.llm.ModelFetcher(httpClient)
 
         toolRegistry = ToolRegistry(
             disabledToolsSupplier = { settingsRepository.current.disabledTools },
