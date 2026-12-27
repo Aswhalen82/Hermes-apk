@@ -29,13 +29,14 @@ android {
             isMinifyEnabled = false
         }
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sign release builds locally only when signing env vars are supplied.
+            // Sign release builds when signing env vars are supplied (never commit keystores).
             val ksPath = System.getenv("KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
                 signingConfig = signingConfigs.create("release") {
@@ -43,6 +44,8 @@ android {
                     storePassword = System.getenv("KEYSTORE_PASSWORD")
                     keyAlias = System.getenv("KEY_ALIAS")
                     keyPassword = System.getenv("KEY_PASSWORD")
+                    enableV1Signing = true
+                    enableV2Signing = true
                 }
             }
         }

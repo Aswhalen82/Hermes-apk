@@ -56,11 +56,13 @@ gradle testDebugUnitTest assembleDebug
 
 APK debug dihasilkan di `app/build/outputs/apk/debug/app-debug.apk`.
 
-Untuk release build bertanda tangan, set environment variable `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD`, lalu jalankan:
+Untuk release build bertanda tangan (R8 minify + shrink resources), set environment variable `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD`, lalu jalankan:
 
 ```bash
 gradle assembleRelease
 ```
+
+Di GitHub Actions ([android-build.yml](.github/workflows/android-build.yml)), tambahkan secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD` agar release APK selalu memakai sertifikat yang sama (untuk update in-place). Jika secrets belum diset, workflow otomatis membuat keystore sementara agar APK release tetap bisa langsung di-install.
 
 ## Lisensi
 
