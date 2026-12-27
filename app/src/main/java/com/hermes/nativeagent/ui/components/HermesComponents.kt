@@ -76,9 +76,9 @@ fun HermesLogo(
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val secondaryAccent = Color(0xFFF8DA99)
+    val secondaryAccent = primary.copy(alpha = 0.72f)
     val bg = MaterialTheme.colorScheme.background
-    val glowColor = HermesTokens.colors.amberGlow
+    val glowColor = HermesTokens.colors.accentGlow
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
@@ -312,8 +312,11 @@ fun ToolTraceCard(
                     tint = ext.textDim,
                     modifier = Modifier.size(14.dp)
                 )
+                val (toolCat, toolAct) = remember(trace.name) {
+                    com.hermes.nativeagent.core.tools.ToolLabels.format(trace.name)
+                }
                 Text(
-                    text = trace.name,
+                    text = "$toolCat · $toolAct",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

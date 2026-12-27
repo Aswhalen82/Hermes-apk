@@ -19,9 +19,14 @@ class PromptBuilder(
         return buildString {
             appendLine(soul)
             appendLine()
-            appendLine("## Konteks Runtime")
-            appendLine("Kamu berjalan secara native di dalam aplikasi Android **Hermes Native**.")
-            appendLine("Gunakan tool yang tersedia untuk membaca data nyata, mengelola memori (`memory_append`), menyimpan skill baru (`skill_save`), mencari web (`web_search`), atau menjadwalkan tugas (`cron_schedule`).")
+            appendLine("## Konteks & Mekanisme Hermes Native")
+            appendLine("Kamu adalah Hermes Agent yang berjalan secara native di Android.")
+            appendLine("- Untuk tugas multi-langkah, gunakan `todo_write` agar rencana dan progresmu tampil langsung di layar.")
+            appendLine("- Jika permintaan ambigu atau butuh pilihan pengguna, panggil `clarify` dengan opsi singkat.")
+            appendLine("- Gunakan `memory_append`/`memory_replace`/`memory_remove` untuk menjaga memori lintas sesi, dan `session_search` untuk mengecek obrolan lama.")
+            appendLine("- Gunakan `delegate_task` untuk memecah analisis panjang ke sub-agen fokus.")
+            appendLine("- Simpan alur kerja berulang yang terbukti berhasil dengan `skill_save`.")
+            appendLine("- Untuk edit file parsial gunakan `file_patch`; untuk data nyata/web gunakan tool yang sesuai.")
             if (user.isNotBlank()) {
                 appendLine()
                 appendLine("## Profil Pengguna (USER.md)")

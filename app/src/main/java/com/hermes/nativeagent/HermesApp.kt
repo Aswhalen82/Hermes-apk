@@ -42,6 +42,10 @@ class HermesApp : Application() {
         private set
     lateinit var approvalGate: ApprovalGate
         private set
+    lateinit var clarifyGate: com.hermes.nativeagent.core.tools.ClarifyGate
+        private set
+    lateinit var todoStore: com.hermes.nativeagent.core.tools.TodoStore
+        private set
     lateinit var mcpClient: McpClient
         private set
     lateinit var modelFetcher: com.hermes.nativeagent.core.llm.ModelFetcher
@@ -70,6 +74,8 @@ class HermesApp : Application() {
         memoryManager = MemoryManager(File(hermesHome, "memory"))
         skillManager = SkillManager(File(hermesHome, "skills"))
         cronScheduler = CronScheduler(this)
+        clarifyGate = com.hermes.nativeagent.core.tools.ClarifyGate()
+        todoStore = com.hermes.nativeagent.core.tools.TodoStore()
 
         val httpClient = ProviderRouter.defaultHttpClient()
         mcpClient = McpClient(httpClient)
@@ -123,6 +129,28 @@ class HermesApp : Application() {
         providerRouter = ProviderRouter(
             endpointSupplier = { resolveActiveEndpoints() },
             httpClient = httpClient
+        )
+
+        val sessionSearchBridge = object : com.hermes.nativeagent.core.tools.SessionSearchBridge {
+            override fun search(query: String, limit: Int): String {
+                val hits = database.searchMessages(query, limit)
+                if (hits.isEmpty()) return "Tidak ada percakapan cocok dengan \"$query\"."
+                return hits.joinToString("\n") { (title, msg) ->
+                    val role = if (msg.role == com.hermes.nativeagent.data.model.MessageRole.USER) "User" else "Hermes"
+                    val snippet = msg.content.replace('\n', ' ').take(140)
+                    "- [$title] $role: $snippet"
+                }
+            }
+        }
+
+        com.hermes.nativeagent.core.tools.HermesParityTools.registerAll(
+            registry = toolRegistry,
+            workspaceDir = workspaceDir,
+            memoryManager = memoryManager,
+            todoStore = todoStore,
+            clarifyGate = clarifyGate,
+            sessionSearchBridge = sessionSearchBridge,
+            providerRouter = providerRouter
         )
 
         promptBuilder = PromptBuilder(memoryManager, skillManager)

@@ -5,13 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -41,6 +47,8 @@ private sealed class MdBlock {
     data class Code(val lang: String, val content: String) : MdBlock()
     data class Quote(val text: String) : MdBlock()
     data class Bullet(val marker: String, val text: String) : MdBlock()
+    data class TaskItem(val checked: Boolean, val text: String) : MdBlock()
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MdBlock()
     data class Paragraph(val text: String) : MdBlock()
     data object Rule : MdBlock()
 }
@@ -57,7 +65,7 @@ fun MarkdownView(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         blocks.forEach { block ->
             when (block) {
@@ -77,15 +85,13 @@ fun MarkdownView(
                     )
                 }
 
-                is MdBlock.Code -> {
-                    CodeBlockCard(lang = block.lang, code = block.content)
-                }
+                is MdBlock.Code -> CodeBlockCard(lang = block.lang, code = block.content)
 
                 is MdBlock.Quote -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(ext.cardElevated, RoundedCornerShape(8.dp))
+                            .background(ext.cardSubtle, RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Text(
@@ -94,6 +100,28 @@ fun MarkdownView(
                                 fontStyle = FontStyle.Italic,
                                 color = ext.textMuted
                             )
+                        )
+                    }
+                }
+
+                is MdBlock.TaskItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (block.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                            contentDescription = null,
+                            tint = if (block.checked) ext.success else ext.textDim,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = parseInline(block.text, ext.codeBg, primary, if (block.checked) ext.textMuted else onSurface),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -118,6 +146,8 @@ fun MarkdownView(
                     }
                 }
 
+                is MdBlock.Table -> TableCard(block.headers, block.rows, ext.codeBg, primary, onSurface)
+
                 is MdBlock.Paragraph -> {
                     Text(
                         text = parseInline(block.text, ext.codeBg, primary, onSurface),
@@ -125,11 +155,62 @@ fun MarkdownView(
                     )
                 }
 
-                MdBlock.Rule -> {
-                    HorizontalDivider(
-                        color = ext.border,
-                        modifier = Modifier.padding(vertical = 4.dp)
+                MdBlock.Rule -> HorizontalDivider(
+                    color = ext.border,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableCard(
+    headers: List<String>,
+    rows: List<List<String>>,
+    codeBg: Color,
+    primary: Color,
+    onSurface: Color
+) {
+    val ext = HermesTokens.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = ext.cardSubtle,
+        border = BorderStroke(1.dp, ext.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            Row(
+                modifier = Modifier
+                    .background(ext.cardElevated)
+                    .height(IntrinsicSize.Min)
+            ) {
+                headers.forEach { cell ->
+                    Text(
+                        text = parseInline(cell.trim(), codeBg, primary, onSurface),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp
+                        ),
+                        modifier = Modifier.widthIn(min = 90.dp, max = 210.dp).padding(horizontal = 10.dp, vertical = 8.dp)
                     )
+                }
+            }
+            rows.forEachIndexed { idx, row ->
+                HorizontalDivider(color = ext.border, thickness = 0.7.dp)
+                Row(
+                    modifier = Modifier
+                        .background(if (idx % 2 == 1) ext.codeBg.copy(alpha = 0.5f) else Color.Transparent)
+                        .height(IntrinsicSize.Min)
+                ) {
+                    headers.indices.forEach { colIdx ->
+                        val cell = row.getOrNull(colIdx).orEmpty().trim()
+                        Text(
+                            text = parseInline(cell, codeBg, primary, onSurface),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            modifier = Modifier.widthIn(min = 90.dp, max = 210.dp).padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
         }
@@ -205,7 +286,9 @@ private fun parseBlocks(raw: String): List<MdBlock> {
         }
     }
 
-    for (line in lines) {
+    var idx = 0
+    while (idx < lines.size) {
+        val line = lines[idx]
         val trimmed = line.trimStart()
         if (trimmed.startsWith("```")) {
             if (!inCode) {
@@ -218,37 +301,52 @@ private fun parseBlocks(raw: String): List<MdBlock> {
                 inCode = false
                 codeLang = ""
             }
+            idx++
             continue
         }
         if (inCode) {
             codeBuf.appendLine(line)
+            idx++
+            continue
+        }
+        // Markdown table detection
+        if (trimmed.contains("|") && idx + 1 < lines.size && isTableSeparator(lines[idx + 1])) {
+            flushPara()
+            val headers = splitTableRow(trimmed)
+            idx += 2
+            val rows = mutableListOf<List<String>>()
+            while (idx < lines.size && lines[idx].trimStart().contains("|") && lines[idx].isNotBlank()) {
+                rows += splitTableRow(lines[idx])
+                idx++
+            }
+            blocks += MdBlock.Table(headers, rows)
             continue
         }
         when {
             trimmed.isEmpty() -> flushPara()
             trimmed == "---" || trimmed == "***" -> {
-                flushPara()
-                blocks += MdBlock.Rule
+                flushPara(); blocks += MdBlock.Rule
             }
             trimmed.startsWith("### ") -> {
-                flushPara()
-                blocks += MdBlock.Heading(3, trimmed.removePrefix("### ").trim())
+                flushPara(); blocks += MdBlock.Heading(3, trimmed.removePrefix("### ").trim())
             }
             trimmed.startsWith("## ") -> {
-                flushPara()
-                blocks += MdBlock.Heading(2, trimmed.removePrefix("## ").trim())
+                flushPara(); blocks += MdBlock.Heading(2, trimmed.removePrefix("## ").trim())
             }
             trimmed.startsWith("# ") -> {
-                flushPara()
-                blocks += MdBlock.Heading(1, trimmed.removePrefix("# ").trim())
+                flushPara(); blocks += MdBlock.Heading(1, trimmed.removePrefix("# ").trim())
             }
             trimmed.startsWith("> ") -> {
-                flushPara()
-                blocks += MdBlock.Quote(trimmed.removePrefix("> ").trim())
+                flushPara(); blocks += MdBlock.Quote(trimmed.removePrefix("> ").trim())
+            }
+            trimmed.startsWith("- [x] ", ignoreCase = true) || trimmed.startsWith("* [x] ", ignoreCase = true) -> {
+                flushPara(); blocks += MdBlock.TaskItem(true, trimmed.substring(6).trim())
+            }
+            trimmed.startsWith("- [ ] ") || trimmed.startsWith("* [ ] ") -> {
+                flushPara(); blocks += MdBlock.TaskItem(false, trimmed.substring(6).trim())
             }
             trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
-                flushPara()
-                blocks += MdBlock.Bullet("•", trimmed.substring(2).trim())
+                flushPara(); blocks += MdBlock.Bullet("•", trimmed.substring(2).trim())
             }
             Regex("""^\d+\.\s+""").containsMatchIn(trimmed) -> {
                 flushPara()
@@ -257,6 +355,7 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             }
             else -> paraBuf += line
         }
+        idx++
     }
     flushPara()
     if (inCode && codeBuf.isNotEmpty()) {
@@ -265,11 +364,20 @@ private fun parseBlocks(raw: String): List<MdBlock> {
     return blocks
 }
 
+private fun isTableSeparator(line: String): Boolean {
+    val clean = line.trim().trim('|')
+    if (!clean.contains('-')) return false
+    return clean.split('|').all { it.trim().matches(Regex(""":?-{2,}:?""")) }
+}
+
+private fun splitTableRow(line: String): List<String> =
+    line.trim().trim('|').split('|').map { it.trim() }
+
 private fun parseInline(
     text: String,
-    codeBg: androidx.compose.ui.graphics.Color,
-    accent: androidx.compose.ui.graphics.Color,
-    baseColor: androidx.compose.ui.graphics.Color
+    codeBg: Color,
+    accent: Color,
+    baseColor: Color
 ): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < text.length) {
@@ -319,12 +427,7 @@ private fun parseInline(
                 val closeParen = if (closeBracket > 0) text.indexOf(')', closeBracket + 2) else -1
                 if (closeBracket > i && closeParen > closeBracket) {
                     val label = text.substring(i + 1, closeBracket)
-                    withStyle(
-                        SpanStyle(
-                            color = accent,
-                            textDecoration = TextDecoration.Underline
-                        )
-                    ) {
+                    withStyle(SpanStyle(color = accent, textDecoration = TextDecoration.Underline)) {
                         append(label)
                     }
                     i = closeParen + 1
@@ -333,8 +436,7 @@ private fun parseInline(
                 }
             }
             else -> {
-                append(text[i])
-                i++
+                append(text[i]); i++
             }
         }
     }

@@ -90,6 +90,7 @@ class CronWorker(
                 temperature = app.settingsRepository.current.temperature,
                 remoteGatewayMode = app.settingsRepository.current.agentMode ==
                     com.hermes.nativeagent.data.model.AgentMode.REMOTE_GATEWAY,
+                excludedTools = setOf("clarify", "todo_write"),
                 callbacks = AgentRunCallbacks(
                     onStatus = {},
                     onAssistantUpdated = {}

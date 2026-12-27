@@ -37,6 +37,7 @@ class AgentEngine(
         maxSteps: Int,
         temperature: Double,
         remoteGatewayMode: Boolean,
+        excludedTools: Set<String> = emptySet(),
         callbacks: AgentRunCallbacks
     ): UiMessage {
         val conversation = mutableListOf<LlmMessage>()
@@ -46,6 +47,12 @@ class AgentEngine(
         }
         sessionHistory.takeLast(28).forEach { msg ->
             when (msg.role) {
+                MessageRole.SYSTEM -> if (msg.content.isNotBlank()) {
+                    conversation += LlmMessage(
+                        role = "system",
+                        content = "Ringkasan konteks sebelumnya:\n${msg.content}"
+                    )
+                }
                 MessageRole.USER -> conversation += LlmMessage(role = "user", content = msg.content)
                 MessageRole.ASSISTANT -> if (msg.content.isNotBlank()) {
                     conversation += LlmMessage(role = "assistant", content = msg.content)
@@ -75,7 +82,8 @@ class AgentEngine(
             )
         }
 
-        val toolDefs = if (remoteGatewayMode) emptyList() else toolRegistry.exportDefinitions()
+        val toolDefs = if (remoteGatewayMode) emptyList()
+        else toolRegistry.exportDefinitions().filterNot { it.name in excludedTools }
 
         for (step in 1..maxSteps.coerceIn(1, 24)) {
             callbacks.onStatus(if (step == 1) "Berpikir..." else "Melanjutkan langkah $step...")
@@ -192,7 +200,8 @@ class AgentEngine(
                     continue
                 }
 
-                callbacks.onStatus("Menjalankan ${tool.name}...")
+                val (cat, act) = com.hermes.nativeagent.core.tools.ToolLabels.format(tool.name)
+                callbacks.onStatus("$cat · $act...")
                 traces[traceIndex] = traces[traceIndex].copy(status = ToolStatus.RUNNING)
                 publish(isStreaming = true)
 

@@ -1,24 +1,29 @@
 # Hermes Native (Android)
 
-Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — ringan, cepat, tanpa Termux, tanpa PRoot, dan tanpa root wajib (opsional `su` untuk perangkat rooted). Terinspirasi dari **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)**.
+Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — ringan, cepat, tanpa Termux, tanpa PRoot, dan tanpa root wajib (opsional `su` untuk perangkat rooted). Selaras dengan mekanisme dan tema **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)**.
 
 ## Fitur Utama
 
-- **UI Native Material 3 (OLED Gelap & Terang)** — desain obsidian bernuansa Hermes Amber/Gold, top bar dengan pemilih model cepat, komposer mengambang, renderer Markdown dengan salin blok kode, serta kartu *Alur berpikir* dan *Tool Trace*.
+- **Skin & Aksen Resmi Hermes** — pilihan skin *Nous Dark*, *Noir OLED*, *Catppuccin*, *Classic Amber*, dan *GitHub Light*, lengkap dengan 10 swatch warna aksen yang bisa diganti lewat Setelan atau perintah `/skin` dan `/accent`.
 - **Auto-Fetch Daftar Model** — ambil daftar model langsung dari endpoint provider (`/v1/models` & fallback `/api/tags` Ollama) lengkap dengan pencarian dan info konteks.
-- **Multi-Provider & Failover Otomatis** — mendukung OpenRouter, Nous Portal, OpenAI, Anthropic (Messages API native), Google Gemini, Mistral, Groq, DeepSeek, Ollama/server lokal, endpoint OpenAI-compatible kustom, dan mode **Remote Hermes Gateway**.
-- **Memori Persisten (`SOUL.md`, `USER.md`, `MEMORY.md`)** — editor bawaan di aplikasi dengan pratinjau *diff* setiap kali memori diperbarui oleh agen.
-- **Skill System (`SKILL.md`)** — format frontmatter YAML dengan pemanggilan cepat lewat `/slug` di chat dan pembuatan skill baru oleh agen.
-- **Tool Android & Konfirmasi Izin** — manajemen file workspace terisolasi, `web_search` & `web_fetch`, info perangkat, clipboard, buka URL, shell lokal (`sh -c`), opsi shell root (`su -c`), dan penjadwalan tugas otomatis.
-- **MCP Client (Streamable HTTP)** — hubungkan server MCP eksternal dari tab **Kapabilitas → Tool & MCP**.
-- **Cron Terjadwal** — jalankan prompt otomatis secara berkala via Android WorkManager dengan notifikasi hasil.
-- **Suara Native** — input dikte (`SpeechRecognizer`) dan pembacaan balasan (`TextToSpeech`).
+- **Multi-Provider & Failover Otomatis** — mendukung OpenRouter, Nous Portal, OpenAI, Anthropic, Google Gemini, Mistral, Groq, DeepSeek, Ollama/server lokal, endpoint OpenAI-compatible kustom, dan mode **Remote Hermes Gateway**.
+- **Mekanisme Agen Hermes Lengkap**:
+  - **Rencana Tugas (`todo_write` / `todo_read`)** — checklist progres tampil live di atas komposer.
+  - **Klarifikasi Interaktif (`clarify`)** — kartu opsi tombol langsung di dalam chat saat permintaan ambigu.
+  - **Delegasi Sub-Agen (`delegate_task`)** — pecah analisis panjang ke sub-agen terisolasi.
+  - **Kompresi Konteks (`ContextCompressor` & `/compress`)** — penghitung token live dan checkpoint ringkasan otomatis atau manual.
+  - **Pencarian Lintas Sesi (`session_search`)**, **Fork Sesi (`/fork`)**, **Rename (`/rename`)**, dan **Retry (`/retry`)**.
+  - **Memori Persisten (`SOUL.md`, `USER.md`, `MEMORY.md`)** — tambah, ganti, hapus dengan pratinjau *diff* inline.
+  - **Skill System (`SKILL.md`)** — pemanggilan `/slug` dan pembuatan skill baru oleh agen.
+  - **Perintah Slash Terintegrasi** — `/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`.
+- **Markdown Kaya** — heading, blok kode dengan salin cepat, **tabel**, dan **task checklist** (`- [x]` / `- [ ]`).
+- **Tool Android, MCP & Cron** — file workspace (termasuk `file_patch`), `web_search` & `web_fetch`, info perangkat, clipboard, buka URL, shell lokal (`sh -c`), opsi shell root (`su -c`), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
 
 ## Struktur Singkat
 
 - `data/` — model data, penyimpanan SQLite lokal, dan preferensi aplikasi.
-- `core/` — klien streaming LLM, `ModelFetcher`, `MemoryManager`, `SkillManager`, `ToolRegistry`, `McpClient`, `AgentEngine`, dan `CronScheduler`.
-- `ui/` — tema, komponen Compose, navigasi, serta layar Chat, Kapabilitas, Cron, dan Setelan.
+- `core/` — klien streaming LLM, `ModelFetcher`, `ContextCompressor`, `SlashCommands`, `MemoryManager`, `SkillManager`, `ToolRegistry`, `ToolLabels`, `McpClient`, `ClarifyGate`, `TodoStore`, `AgentEngine`, dan `CronScheduler`.
+- `ui/` — skin & aksen Compose, komponen interaktif, navigasi, serta layar Chat, Kapabilitas, Cron, dan Setelan.
 
 ## Build Lokal
 

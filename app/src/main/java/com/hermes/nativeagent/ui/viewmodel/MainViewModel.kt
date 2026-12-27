@@ -41,6 +41,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vault = app.vault
     val settings: StateFlow<AppSettings> = app.settingsRepository.settings
     val pendingApproval = app.approvalGate.pendingRequest
+    val pendingClarify = app.clarifyGate.pendingRequest
+    val todosBySession = app.todoStore.todosBySession
 
     private val _sessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val sessions: StateFlow<List<ChatSession>> = _sessions.asStateFlow()
@@ -137,6 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         db.upsertSession(session)
         _sessions.value = db.listSessions()
         _activeSessionId.value = session.id
+        app.todoStore.activeSessionId = session.id
         _messages.value = emptyList()
         app.approvalGate.resetSessionOverrides()
         return session
@@ -144,11 +147,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectSession(sessionId: String) {
         _activeSessionId.value = sessionId
+        app.todoStore.activeSessionId = sessionId
         _messages.value = db.listMessages(sessionId)
+    }
+
+    fun renameSession(sessionId: String, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        db.renameSession(sessionId, clean)
+        _sessions.value = db.listSessions()
+        showToast("Sesi diganti nama menjadi '$clean'.")
+    }
+
+    fun forkActiveSession() {
+        val sid = _activeSessionId.value ?: return
+        val forked = db.forkSession(sid, UUID.randomUUID().toString(), "") ?: return
+        _sessions.value = db.listSessions()
+        selectSession(forked.id)
+        showToast("Sesi di-fork ke '${forked.title}'.")
     }
 
     fun deleteSession(sessionId: String) {
         db.deleteSession(sessionId)
+        app.todoStore.clear(sessionId)
         val remaining = db.listSessions()
         _sessions.value = remaining
         if (_activeSessionId.value == sessionId) {
@@ -157,37 +178,232 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun answerClarify(reply: String) {
+        app.clarifyGate.answer(reply)
+    }
+
+    fun clearActiveTodos() {
+        val sid = _activeSessionId.value ?: return
+        app.todoStore.clear(sid)
+    }
+
+    fun estimatedContextTokens(): Int =
+        com.hermes.nativeagent.core.agent.ContextCompressor.estimateHistoryTokens(_messages.value)
+
+    fun retryLastTurn(onSpeakReply: ((String) -> Unit)? = null) {
+        if (_isRunning.value) return
+        val list = _messages.value
+        val lastUserIdx = list.indexOfLast { it.role == MessageRole.USER }
+        if (lastUserIdx < 0) {
+            showToast("Belum ada pesan untuk diulang.")
+            return
+        }
+        val sid = _activeSessionId.value ?: return
+        val lastUserText = list[lastUserIdx].content
+        list.drop(lastUserIdx).forEach { db.deleteMessage(it.id) }
+        _messages.value = list.take(lastUserIdx)
+        sendMessage(lastUserText, onSpeakReply = onSpeakReply)
+    }
+
+    fun compressActiveSession() {
+        if (_isRunning.value) return
+        val sid = _activeSessionId.value ?: return
+        val current = _messages.value
+        val (older, recent) = com.hermes.nativeagent.core.agent.ContextCompressor.splitForCompression(current, keepRecent = 6)
+        if (older.isEmpty()) {
+            showToast("Riwayat masih singkat, belum perlu dikompresi.")
+            return
+        }
+        _isRunning.value = true
+        _statusText.value = "Mengompresi konteks..."
+        viewModelScope.launch {
+            val summary = try {
+                val out = StringBuilder()
+                app.providerRouter.streamWithFailover(
+                    request = com.hermes.nativeagent.core.llm.LlmRequest(
+                        messages = listOf(
+                            com.hermes.nativeagent.core.llm.LlmMessage(
+                                "user",
+                                com.hermes.nativeagent.core.agent.ContextCompressor.buildSummaryPrompt(older)
+                            )
+                        ),
+                        tools = emptyList(),
+                        temperature = 0.2,
+                        maxTokens = 700
+                    )
+                ) { ev ->
+                    if (ev is com.hermes.nativeagent.core.llm.LlmEvent.TextDelta) out.append(ev.text)
+                }
+                out.toString().trim().ifBlank {
+                    com.hermes.nativeagent.core.agent.ContextCompressor.buildLocalFallbackSummary(older)
+                }
+            } catch (_: Exception) {
+                com.hermes.nativeagent.core.agent.ContextCompressor.buildLocalFallbackSummary(older)
+            }
+
+            val checkpoint = UiMessage(
+                id = UUID.randomUUID().toString(),
+                sessionId = sid,
+                role = MessageRole.SYSTEM,
+                content = summary,
+                createdAt = System.currentTimeMillis()
+            )
+            older.forEach { db.deleteMessage(it.id) }
+            db.upsertMessage(checkpoint)
+            _messages.value = listOf(checkpoint) + recent
+            _isRunning.value = false
+            _statusText.value = "Siap"
+            showToast("${older.size} pesan dikompresi menjadi checkpoint.")
+        }
+    }
+
+    /** Returns true when a built-in slash command was handled locally without sending to LLM. */
+    fun handleLocalSlashCommand(
+        rawText: String,
+        onOpenSessions: () -> Unit,
+        onOpenModelSwitch: () -> Unit,
+        onExportMarkdown: (String) -> Unit
+    ): Boolean {
+        val cmd = com.hermes.nativeagent.core.agent.SlashCommands.parseCommandName(rawText) ?: return false
+        val args = com.hermes.nativeagent.core.agent.SlashCommands.parseCommandArgs(rawText)
+        return when (cmd) {
+            "new" -> {
+                createNewSession(args.ifBlank { "Obrolan Baru" })
+                true
+            }
+            "sessions" -> {
+                onOpenSessions()
+                true
+            }
+            "fork" -> {
+                forkActiveSession()
+                true
+            }
+            "rename" -> {
+                val sid = _activeSessionId.value
+                if (sid != null && args.isNotBlank()) renameSession(sid, args)
+                else showToast("Pakai: /rename <judul baru>")
+                true
+            }
+            "retry" -> {
+                retryLastTurn()
+                true
+            }
+            "compress" -> {
+                compressActiveSession()
+                true
+            }
+            "todo" -> {
+                if (args.equals("clear", ignoreCase = true)) {
+                    clearActiveTodos()
+                    showToast("Rencana tugas dibersihkan.")
+                } else {
+                    val items = app.todoStore.list()
+                    showToast(if (items.isEmpty()) "Belum ada rencana tugas aktif." else "${items.size} tugas dalam rencana aktif.")
+                }
+                true
+            }
+            "model" -> {
+                onOpenModelSwitch()
+                true
+            }
+            "skin" -> {
+                val target = when (args.lowercase()) {
+                    "nous", "dark" -> com.hermes.nativeagent.data.model.SkinPreset.NOUS_DARK
+                    "oled", "noir" -> com.hermes.nativeagent.data.model.SkinPreset.NOIR_OLED
+                    "catppuccin", "mocha" -> com.hermes.nativeagent.data.model.SkinPreset.CATPPUCCIN
+                    "amber", "classic", "gold" -> com.hermes.nativeagent.data.model.SkinPreset.CLASSIC_AMBER
+                    "light", "github" -> com.hermes.nativeagent.data.model.SkinPreset.GITHUB_LIGHT
+                    else -> null
+                }
+                if (target != null) {
+                    updateSkinPreset(target)
+                    showToast("Skin diubah ke ${target.label}")
+                } else {
+                    showToast("Pilihan: /skin nous | oled | catppuccin | amber | light")
+                }
+                true
+            }
+            "accent" -> {
+                val match = com.hermes.nativeagent.data.model.AccentSwatch.entries.firstOrNull {
+                    it.id.equals(args, ignoreCase = true)
+                }
+                if (match != null) {
+                    updateAccentSwatch(match)
+                    showToast("Aksen diubah ke ${match.label}")
+                } else {
+                    showToast("Pilihan: nous, amber, green, cyan, violet, pink, red, orange, mono")
+                }
+                true
+            }
+            "export" -> {
+                onExportMarkdown(exportActiveSessionMarkdown())
+                showToast("Obrolan diekspor ke clipboard.")
+                true
+            }
+            "help" -> {
+                val sid = _activeSessionId.value ?: return true
+                val helpMsg = UiMessage(
+                    id = UUID.randomUUID().toString(),
+                    sessionId = sid,
+                    role = MessageRole.ASSISTANT,
+                    content = buildString {
+                        appendLine("### Perintah Cepat Hermes")
+                        com.hermes.nativeagent.core.agent.SlashCommands.builtIns.forEach { spec ->
+                            appendLine("- `${spec.usage}` — ${spec.description}")
+                        }
+                    },
+                    modelUsed = "Hermes",
+                    createdAt = System.currentTimeMillis()
+                )
+                db.upsertMessage(helpMsg)
+                _messages.value = _messages.value + helpMsg
+                true
+            }
+            else -> false
+        }
+    }
+
     fun sendMessage(rawText: String, onSpeakReply: ((String) -> Unit)? = null) {
         val text = rawText.trim()
         if (text.isEmpty() || _isRunning.value) return
 
         val sid = _activeSessionId.value ?: createNewSession().id
+        app.todoStore.activeSessionId = sid
         val currentSession = _sessions.value.firstOrNull { it.id == sid }
         val now = System.currentTimeMillis()
 
         // Auto-title new session from first user prompt
         if (currentSession != null && currentSession.title == "Obrolan Baru") {
-            val niceTitle = text.lineSequence().firstOrNull().orEmpty().take(42).ifBlank { "Obrolan Baru" }
+            val niceTitle = text.removePrefix("/goal").trim().lineSequence().firstOrNull().orEmpty().take(42).ifBlank { "Obrolan Baru" }
             db.upsertSession(currentSession.copy(title = niceTitle, updatedAt = now))
             _sessions.value = db.listSessions()
         }
 
-        // Expand "/slug" skill shortcut if matched
-        val effectivePrompt = if (text.startsWith("/")) {
-            val cmd = text.removePrefix("/").substringBefore(" ").trim()
-            val rest = text.substringAfter(" ", "").trim()
-            val skill = app.skillManager.getSkill(cmd)
-            if (skill != null) {
-                buildString {
-                    appendLine("Gunakan skill `${skill.slug}` (${skill.name}):")
-                    appendLine(skill.body)
-                    if (rest.isNotBlank()) {
-                        appendLine()
-                        appendLine("Tugas pengguna: $rest")
-                    }
-                }.trim()
-            } else text
-        } else text
+        // Expand "/goal" or "/slug" skill shortcut if matched
+        val isGoalMode = text.startsWith("/goal ", ignoreCase = true)
+        val effectivePrompt = when {
+            isGoalMode -> buildString {
+                appendLine("Mode Target Otonom: pecah target berikut memakai `todo_write`, eksekusi langkah demi langkah sampai tuntas, verifikasi hasil, lalu laporkan ringkasan padat.")
+                appendLine("Target: ${text.substringAfter(" ").trim()}")
+            }
+            text.startsWith("/") -> {
+                val cmd = text.removePrefix("/").substringBefore(" ").trim()
+                val rest = text.substringAfter(" ", "").trim()
+                val skill = app.skillManager.getSkill(cmd)
+                if (skill != null) {
+                    buildString {
+                        appendLine("Gunakan skill `${skill.slug}` (${skill.name}):")
+                        appendLine(skill.body)
+                        if (rest.isNotBlank()) {
+                            appendLine()
+                            appendLine("Tugas pengguna: $rest")
+                        }
+                    }.trim()
+                } else text
+            }
+            else -> text
+        }
 
         val userMsg = UiMessage(
             id = UUID.randomUUID().toString(),
@@ -211,15 +427,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         _messages.value = _messages.value + placeholder
         _isRunning.value = true
-        _statusText.value = "Berpikir..."
+        _statusText.value = if (isGoalMode) "Merencanakan target..." else "Berpikir..."
 
         activeRunJob = viewModelScope.launch {
             try {
+                val effectiveMaxSteps = if (isGoalMode) maxOf(settings.value.maxAgentSteps, 18) else settings.value.maxAgentSteps
                 val finalMsg = app.agentEngine.runTurn(
                     sessionHistory = historyForEngine,
                     assistantMessageId = assistantId,
                     sessionId = sid,
-                    maxSteps = settings.value.maxAgentSteps,
+                    maxSteps = effectiveMaxSteps,
                     temperature = settings.value.temperature,
                     remoteGatewayMode = settings.value.agentMode == AgentMode.REMOTE_GATEWAY,
                     callbacks = AgentRunCallbacks(
@@ -270,12 +487,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isRunning.value = false
                 activeRunJob = null
+                if (settings.value.autoCompress &&
+                    com.hermes.nativeagent.core.agent.ContextCompressor.shouldCompress(_messages.value)
+                ) {
+                    compressActiveSession()
+                }
             }
         }
     }
 
     fun stopGeneration() {
         app.approvalGate.cancelPending()
+        app.clarifyGate.cancelPending()
         activeRunJob?.cancel()
     }
 
@@ -547,6 +770,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePolicy(policy: ApprovalPolicy) = app.settingsRepository.update { it.copy(approvalPolicy = policy) }
     fun updateRootShell(enabled: Boolean) = app.settingsRepository.update { it.copy(enableRootShell = enabled) }
     fun updateTheme(themeMode: ThemeMode) = app.settingsRepository.update { it.copy(themeMode = themeMode) }
+    fun updateSkinPreset(preset: com.hermes.nativeagent.data.model.SkinPreset) = app.settingsRepository.update { it.copy(skinPreset = preset) }
+    fun updateAccentSwatch(swatch: com.hermes.nativeagent.data.model.AccentSwatch) = app.settingsRepository.update { it.copy(accentSwatch = swatch) }
+    fun updateAutoCompress(enabled: Boolean) = app.settingsRepository.update { it.copy(autoCompress = enabled) }
     fun updateAutoTts(enabled: Boolean) = app.settingsRepository.update { it.copy(autoTts = enabled) }
     fun updateMaxSteps(steps: Int) = app.settingsRepository.update { it.copy(maxAgentSteps = steps.coerceIn(2, 24)) }
 
@@ -579,7 +805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "1.1.0")
+            put("version", "1.2.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

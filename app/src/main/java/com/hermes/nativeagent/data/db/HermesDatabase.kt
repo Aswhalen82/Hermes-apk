@@ -194,6 +194,74 @@ class HermesDatabase(context: Context) :
         writableDatabase.delete("messages", "session_id = ?", arrayOf(sessionId))
     }
 
+    fun deleteMessage(messageId: String) {
+        writableDatabase.delete("messages", "id = ?", arrayOf(messageId))
+    }
+
+    fun renameSession(sessionId: String, newTitle: String) {
+        val cv = ContentValues().apply {
+            put("title", newTitle.trim().take(80))
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.update("sessions", cv, "id = ?", arrayOf(sessionId))
+    }
+
+    fun forkSession(sourceSessionId: String, newSessionId: String, newTitle: String): ChatSession? {
+        val source = listSessions().firstOrNull { it.id == sourceSessionId } ?: return null
+        val now = System.currentTimeMillis()
+        val forked = ChatSession(
+            id = newSessionId,
+            title = newTitle.ifBlank { "${source.title} (fork)" }.take(80),
+            createdAt = now,
+            updatedAt = now,
+            mode = source.mode
+        )
+        upsertSession(forked)
+        listMessages(sourceSessionId).forEach { msg ->
+            upsertMessage(
+                msg.copy(
+                    id = java.util.UUID.randomUUID().toString(),
+                    sessionId = newSessionId,
+                    isStreaming = false
+                )
+            )
+        }
+        return forked
+    }
+
+    fun searchMessages(query: String, limit: Int = 12): List<Pair<String, UiMessage>> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val sessionTitles = listSessions().associate { it.id to it.title }
+        val result = mutableListOf<Pair<String, UiMessage>>()
+        readableDatabase.rawQuery(
+            """
+            SELECT id, session_id, role, content, reasoning, tool_traces_json, model_used, created_at
+            FROM messages WHERE content LIKE ? ORDER BY created_at DESC LIMIT ?
+            """.trimIndent(),
+            arrayOf("%$q%", limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val sid = c.getString(1)
+                val title = sessionTitles[sid] ?: sid.take(8)
+                val msg = UiMessage(
+                    id = c.getString(0),
+                    sessionId = sid,
+                    role = runCatching { MessageRole.valueOf(c.getString(2)) }
+                        .getOrDefault(MessageRole.ASSISTANT),
+                    content = c.getString(3),
+                    reasoning = c.getString(4),
+                    toolTraces = emptyList(),
+                    modelUsed = c.getString(6),
+                    createdAt = c.getLong(7),
+                    isStreaming = false
+                )
+                result += title to msg
+            }
+        }
+        return result
+    }
+
     // --- Providers ---
 
     fun listProviders(): List<ProviderConfig> {

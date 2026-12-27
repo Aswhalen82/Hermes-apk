@@ -32,7 +32,9 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,15 +84,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.hermes.nativeagent.core.agent.ContextCompressor
+import com.hermes.nativeagent.core.agent.SlashCommands
 import com.hermes.nativeagent.core.tools.ApprovalDecision
 import com.hermes.nativeagent.data.model.AgentMode
 import com.hermes.nativeagent.data.model.MessageRole
+import com.hermes.nativeagent.data.model.ProviderConfig
 import com.hermes.nativeagent.data.model.UiMessage
 import com.hermes.nativeagent.ui.components.ApprovalInlineCard
+import com.hermes.nativeagent.ui.components.ClarifyInlineCard
+import com.hermes.nativeagent.ui.components.CompressionCheckpointCard
 import com.hermes.nativeagent.ui.components.HermesLogo
 import com.hermes.nativeagent.ui.components.MarkdownView
 import com.hermes.nativeagent.ui.components.PulsingDot
 import com.hermes.nativeagent.ui.components.ThinkingCard
+import com.hermes.nativeagent.ui.components.TodoPlanCard
 import com.hermes.nativeagent.ui.components.ToolTraceCard
 import com.hermes.nativeagent.ui.components.VoiceController
 import com.hermes.nativeagent.ui.theme.HermesTokens
@@ -111,14 +120,21 @@ fun ChatScreen(
     val statusText by viewModel.statusText.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val skills by viewModel.skills.collectAsState()
+    val activeSessionId by viewModel.activeSessionId.collectAsState()
     val pendingApproval by viewModel.pendingApproval.collectAsState()
+    val pendingClarify by viewModel.pendingClarify.collectAsState()
+    val todosBySession by viewModel.todosBySession.collectAsState()
     val isListening by voiceController.isListening.collectAsState()
 
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val ext = HermesTokens.colors
     var input by remember { mutableStateOf("") }
     var showQuickSwitch by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val activeTodos = activeSessionId?.let { todosBySession[it] }.orEmpty()
+    val estTokens = remember(messages) { ContextCompressor.estimateHistoryTokens(messages) }
 
     LaunchedEffect(prefillText) {
         if (!prefillText.isNullOrBlank()) {
@@ -152,13 +168,27 @@ fun ChatScreen(
     }
     val showSlashMenu = input.startsWith("/") && !input.contains(" ")
 
+    fun dispatchInput(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        val handled = viewModel.handleLocalSlashCommand(
+            rawText = text,
+            onOpenSessions = onOpenSessions,
+            onOpenModelSwitch = { showQuickSwitch = true },
+            onExportMarkdown = { md -> clipboard.setText(AnnotatedString(md)) }
+        )
+        if (!handled) {
+            viewModel.sendMessage(text) { voiceController.speak(it) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // Minimal, elevated top header with interactive model switcher pill
+        // Hermes top bar with live model switcher & token meter
         Surface(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
@@ -175,7 +205,6 @@ fun ChatScreen(
                         Icon(Icons.Rounded.Menu, contentDescription = "Sesi obrolan")
                     }
 
-                    // Active Model Pill Switcher
                     Surface(
                         shape = RoundedCornerShape(99.dp),
                         color = ext.cardElevated,
@@ -211,7 +240,7 @@ fun ChatScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 180.dp)
+                                modifier = Modifier.widthIn(max = 160.dp)
                             )
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
@@ -222,8 +251,32 @@ fun ChatScreen(
                         }
                     }
 
-                    IconButton(onClick = { viewModel.createNewSession() }) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (messages.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = ext.cardSubtle,
+                                border = BorderStroke(1.dp, ext.border),
+                                modifier = Modifier
+                                    .clickable(enabled = !isRunning) { viewModel.compressActiveSession() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Compress, null, tint = ext.textMuted, modifier = Modifier.size(12.dp))
+                                    Text(
+                                        text = ContextCompressor.formatTokenCount(estTokens),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = ext.textMuted
+                                    )
+                                }
+                            }
+                        }
+                        IconButton(onClick = { viewModel.createNewSession() }) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru")
+                        }
                     }
                 }
                 HorizontalDivider(color = ext.border, thickness = 0.8.dp)
@@ -236,9 +289,8 @@ fun ChatScreen(
                 activeProviderName = activeProviderName,
                 onOpenSettings = onOpenSettings,
                 onPickPrompt = { prompt ->
-                    if (backendReady) {
-                        viewModel.sendMessage(prompt) { voiceController.speak(it) }
-                    } else {
+                    if (backendReady) dispatchInput(prompt)
+                    else {
                         input = prompt
                         onOpenSettings()
                     }
@@ -246,6 +298,9 @@ fun ChatScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
+            val lastAssistantId = remember(messages) {
+                messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.id
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -253,15 +308,30 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 items(messages, key = { it.id }) { msg ->
-                    ChatBubble(
-                        message = msg,
-                        onSpeak = { voiceController.speak(msg.content) }
-                    )
+                    if (msg.role == MessageRole.SYSTEM) {
+                        CompressionCheckpointCard(summary = msg.content)
+                    } else {
+                        ChatBubble(
+                            message = msg,
+                            isLastAssistant = msg.id == lastAssistantId && !isRunning,
+                            onSpeak = { voiceController.speak(msg.content) },
+                            onRetry = { viewModel.retryLastTurn { voiceController.speak(it) } },
+                            onFork = { viewModel.forkActiveSession() }
+                        )
+                    }
                 }
             }
         }
 
-        // Subtle live agent status chip
+        // Live Todo Plan Card (mirrors upstream todo_tool.py)
+        if (activeTodos.isNotEmpty()) {
+            TodoPlanCard(
+                items = activeTodos,
+                onClear = { viewModel.clearActiveTodos() }
+            )
+        }
+
+        // Live Agent status pill
         AnimatedVisibility(visible = isRunning) {
             Row(
                 modifier = Modifier
@@ -292,7 +362,15 @@ fun ChatScreen(
             }
         }
 
-        // Inline approval banner
+        // Interactive Clarify card (upstream clarify_tool.py parity)
+        pendingClarify?.let { req ->
+            ClarifyInlineCard(
+                request = req,
+                onAnswer = { reply -> viewModel.answerClarify(reply) }
+            )
+        }
+
+        // Inline Approval banner
         pendingApproval?.let { req ->
             ApprovalInlineCard(
                 request = req,
@@ -302,49 +380,68 @@ fun ChatScreen(
             )
         }
 
-        // Slash skill autocomplete
-        AnimatedVisibility(visible = showSlashMenu && skills.isNotEmpty()) {
-            Surface(
-                color = ext.cardElevated,
-                border = BorderStroke(1.dp, ext.borderStrong),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                val filter = input.removePrefix("/").lowercase()
-                val matches = skills.filter {
-                    it.slug.contains(filter) || it.name.lowercase().contains(filter)
-                }.take(5)
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    matches.forEach { skill ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { input = "/${skill.slug} " }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "/${skill.slug}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = skill.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ext.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+        // Categorized Slash Command & Skills palette
+        AnimatedVisibility(visible = showSlashMenu) {
+            val filter = input.removePrefix("/").lowercase()
+            val matchedCmds = SlashCommands.builtIns.filter {
+                it.command.contains(filter) || it.description.lowercase().contains(filter)
+            }.take(6)
+            val matchedSkills = skills.filter {
+                it.slug.contains(filter) || it.name.lowercase().contains(filter)
+            }.take(4)
+
+            if (matchedCmds.isNotEmpty() || matchedSkills.isNotEmpty()) {
+                Surface(
+                    color = ext.cardElevated,
+                    border = BorderStroke(1.dp, ext.borderStrong),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height((matchedCmds.size + matchedSkills.size).coerceAtMost(6) * 46.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(matchedCmds, key = { "cmd_${it.command}" }) { spec ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (spec.usage.contains('<')) {
+                                            input = "/${spec.command} "
+                                        } else {
+                                            input = ""
+                                            dispatchInput("/${spec.command}")
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(spec.usage, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                    Text(spec.description, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = ext.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(spec.category, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = ext.textDim)
+                            }
+                        }
+                        items(matchedSkills, key = { "skill_${it.slug}" }) { skill ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { input = "/${skill.slug} " }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, null, tint = ext.success, modifier = Modifier.size(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("/${skill.slug}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = ext.success)
+                                    Text(skill.description, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = ext.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text("Skill", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = ext.textDim)
                             }
                         }
                     }
@@ -364,7 +461,7 @@ fun ChatScreen(
                 color = ext.cardElevated,
                 border = BorderStroke(
                     1.dp,
-                    if (isRunning) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else ext.borderStrong
+                    if (isRunning) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else ext.borderStrong
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -380,7 +477,7 @@ fun ChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Pilih skill",
+                            contentDescription = "Perintah & skill",
                             tint = if (showSlashMenu) MaterialTheme.colorScheme.primary else ext.textMuted,
                             modifier = Modifier.size(20.dp)
                         )
@@ -391,7 +488,7 @@ fun ChatScreen(
                         onValueChange = { input = it },
                         placeholder = {
                             Text(
-                                if (isListening) "Mendengarkan..." else "Tanya Hermes...",
+                                if (isListening) "Mendengarkan..." else "Pesan atau ketik / ...",
                                 color = ext.textDim,
                                 fontSize = 14.5.sp
                             )
@@ -454,7 +551,7 @@ fun ChatScreen(
                                 } else if (input.isNotBlank()) {
                                     val prompt = input
                                     input = ""
-                                    viewModel.sendMessage(prompt) { voiceController.speak(it) }
+                                    dispatchInput(prompt)
                                 }
                             }
                         ) {
@@ -487,6 +584,9 @@ fun ChatScreen(
     }
 }
 
+private operator fun Int.times(dp: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    (this * dp.value).dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickModelSwitchSheet(
@@ -498,7 +598,7 @@ private fun QuickModelSwitchSheet(
     val settings by viewModel.settings.collectAsState()
     val ext = HermesTokens.colors
     val sorted = remember(providers) { providers.sortedBy { it.priority } }
-    var pickingFor by remember { mutableStateOf<com.hermes.nativeagent.data.model.ProviderConfig?>(null) }
+    var pickingFor by remember { mutableStateOf<ProviderConfig?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -626,8 +726,8 @@ private fun EmptyChatWelcome(
     val starters = listOf(
         StarterItem(Icons.Rounded.PhoneAndroid, "Audit HP", "Baterai, RAM & storage", "/device-audit cek kondisi baterai, RAM, dan storage saat ini"),
         StarterItem(Icons.Rounded.Public, "Riset Web", "Info terbaru lewat web", "/web-research berita AI open-source terbaru minggu ini"),
-        StarterItem(Icons.Rounded.Psychology, "Ingat Preferensi", "Simpan ke MEMORY.md", "Simpan ke memori bahwa saya suka jawaban ringkas dan teknis."),
-        StarterItem(Icons.Rounded.Schedule, "Jadwal Rutin", "Otomatis tiap 60 menit", "Jadwalkan cek info perangkat setiap 60 menit.")
+        StarterItem(Icons.Rounded.Psychology, "Mode Goal", "Rencana & eksekusi otonom", "/goal audit perangkat lalu simpan ringkasannya ke MEMORY.md"),
+        StarterItem(Icons.Rounded.Schedule, "Perintah Cepat", "Lihat semua slash command", "/help")
     )
 
     Column(
@@ -640,13 +740,13 @@ private fun EmptyChatWelcome(
         HermesLogo(size = 96.dp, glow = true)
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Hermes Native",
+            text = "Hermes Agent",
             style = MaterialTheme.typography.headlineSmall
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = if (backendReady) "Terhubung ke $activeProviderName — siap membantu secara native."
-            else "Agen AI native ringan untuk Android dengan memori, skill, tool, MCP & cron.",
+            text = if (backendReady) "Terhubung ke $activeProviderName — memori, skill, todo & tool aktif."
+            else "Agen AI native dengan memori, skill, rencana tugas, MCP & perintah slash.",
             style = MaterialTheme.typography.bodySmall,
             color = ext.textMuted,
             textAlign = TextAlign.Center,
@@ -759,7 +859,10 @@ private fun EmptyChatWelcome(
 @Composable
 private fun ChatBubble(
     message: UiMessage,
-    onSpeak: () -> Unit
+    isLastAssistant: Boolean,
+    onSpeak: () -> Unit,
+    onRetry: () -> Unit,
+    onFork: () -> Unit
 ) {
     val ext = HermesTokens.colors
     val clipboard = LocalClipboardManager.current
@@ -783,7 +886,6 @@ private fun ChatBubble(
             }
         }
     } else {
-        // Editorial full-width assistant response with mini Hermes badge
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -820,38 +922,14 @@ private fun ChatBubble(
                     MarkdownView(markdown = message.content)
                     if (!message.isStreaming) {
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = ext.cardSubtle,
-                                border = BorderStroke(1.dp, ext.border),
-                                modifier = Modifier.clickable {
-                                    clipboard.setText(AnnotatedString(message.content))
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ContentCopy, null, tint = ext.textMuted, modifier = Modifier.size(13.dp))
-                                    Text("Salin", fontSize = 11.sp, color = ext.textMuted)
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ActionPill(Icons.Rounded.ContentCopy, "Salin") {
+                                clipboard.setText(AnnotatedString(message.content))
                             }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = ext.cardSubtle,
-                                border = BorderStroke(1.dp, ext.border),
-                                modifier = Modifier.clickable { onSpeak() }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = ext.textMuted, modifier = Modifier.size(13.dp))
-                                    Text("Bacakan", fontSize = 11.sp, color = ext.textMuted)
-                                }
+                            ActionPill(Icons.AutoMirrored.Rounded.VolumeUp, "Bacakan", onSpeak)
+                            if (isLastAssistant) {
+                                ActionPill(Icons.Rounded.Refresh, "Ulang", onRetry)
+                                ActionPill(Icons.Rounded.CallSplit, "Fork", onFork)
                             }
                         }
                     }
@@ -874,6 +952,30 @@ private fun ChatBubble(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val ext = HermesTokens.colors
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = ext.cardSubtle,
+        border = BorderStroke(1.dp, ext.border),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, null, tint = ext.textMuted, modifier = Modifier.size(13.dp))
+            Text(label, fontSize = 11.sp, color = ext.textMuted)
         }
     }
 }

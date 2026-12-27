@@ -23,8 +23,10 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hermes.nativeagent.data.model.ChatSession
 import com.hermes.nativeagent.ui.components.VoiceController
 import com.hermes.nativeagent.ui.screens.CapabilitiesScreen
 import com.hermes.nativeagent.ui.screens.ChatScreen
@@ -97,6 +100,7 @@ fun HermesRoot(
 
     var currentDest by remember { mutableStateOf(NavDest.CHAT) }
     var showSessionsSheet by remember { mutableStateOf(false) }
+    var renamingSession by remember { mutableStateOf<ChatSession?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val toast by viewModel.toastMessage.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
@@ -260,6 +264,32 @@ fun HermesRoot(
                                     )
                                 }
                                 IconButton(
+                                    onClick = {
+                                        viewModel.selectSession(session.id)
+                                        viewModel.forkActiveSession()
+                                        showSessionsSheet = false
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CallSplit,
+                                        contentDescription = "Fork sesi",
+                                        tint = ext.textMuted,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { renamingSession = session },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Ganti nama",
+                                        tint = ext.textMuted,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                IconButton(
                                     onClick = { viewModel.deleteSession(session.id) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
@@ -276,5 +306,34 @@ fun HermesRoot(
                 }
             }
         }
+    }
+
+    renamingSession?.let { target ->
+        var newTitle by remember(target.id) { mutableStateOf(target.title) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renamingSession = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Ganti Nama Sesi") },
+            text = {
+                OutlinedTextField(
+                    value = newTitle,
+                    onValueChange = { newTitle = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.renameSession(target.id, newTitle)
+                        renamingSession = null
+                    },
+                    enabled = newTitle.isNotBlank()
+                ) { Text("Simpan") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { renamingSession = null }) { Text("Batal") }
+            }
+        )
     }
 }

@@ -256,5 +256,8 @@ data class AppSettings(
     val remoteGatewayUrl: String = "http://127.0.0.1:8642/v1",
     val remoteGatewayModel: String = "hermes-agent",
     val disabledTools: Set<String> = emptySet(),
-    val onboardingDone: Boolean = false
+    val onboardingDone: Boolean = false,
+    val skinPreset: SkinPreset = SkinPreset.NOUS_DARK,
+    val accentSwatch: AccentSwatch = AccentSwatch.NOUS,
+    val autoCompress: Boolean = true
 )

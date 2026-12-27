@@ -35,7 +35,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by viewModel.settings.collectAsState()
-            HermesTheme(themeMode = settings.themeMode) {
+            HermesTheme(
+                skinPreset = settings.skinPreset,
+                accentSwatch = settings.accentSwatch
+            ) {
                 HermesRoot(
                     viewModel = viewModel,
                     sharedText = sharedTextState.value,

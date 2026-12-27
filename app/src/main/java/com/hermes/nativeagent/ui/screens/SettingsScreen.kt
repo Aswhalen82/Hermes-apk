@@ -397,20 +397,95 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            // Tampilan & Agen
+            // Tampilan & Agen (official Hermes Desktop skins & accents)
             item {
                 SectionCard("Tampilan & Perilaku Agen") {
-                    Text("Tema", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = settings.themeMode == mode,
-                                onClick = { viewModel.updateTheme(mode) },
-                                label = { Text(mode.label, fontSize = 12.sp) }
-                            )
+                    Text("Skin", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.hermes.nativeagent.data.model.SkinPreset.entries.forEach { preset ->
+                            val selected = settings.skinPreset == preset
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.codeBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else ext.border
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.updateSkinPreset(preset) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(preset.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                                        Text(preset.subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = ext.textMuted)
+                                    }
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Aksen Warna", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                     Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(com.hermes.nativeagent.data.model.AccentSwatch.entries, key = { it.id }) { swatch ->
+                            val selected = settings.accentSwatch == swatch
+                            val color = androidx.compose.ui.graphics.Color(
+                                if (settings.skinPreset.isDark) swatch.darkHex else swatch.lightHex
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable { viewModel.updateAccentSwatch(swatch) }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(color),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Surface(
+                                            shape = androidx.compose.foundation.shape.CircleShape,
+                                            color = MaterialTheme.colorScheme.background,
+                                            modifier = Modifier.size(12.dp)
+                                        ) {}
+                                    }
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = swatch.label.substringBefore(' '),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.textDim
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Kompresi konteks otomatis", style = MaterialTheme.typography.bodySmall)
+                            Text("Ringkas riwayat panjang jadi checkpoint", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                        }
+                        Switch(
+                            checked = settings.autoCompress,
+                            onCheckedChange = { viewModel.updateAutoCompress(it) }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -462,7 +537,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v1.1.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v1.2.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )
