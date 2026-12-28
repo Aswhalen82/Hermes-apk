@@ -34,5 +34,6 @@ class SettingsRepository(private val db: HermesDatabase) {
     companion object {
         private const val KEY_SETTINGS = "app_settings_v1"
         const val KEY_REMOTE_GATEWAY_TOKEN = "remote_gateway_token"
+        const val KEY_LINUX_API_SERVER_KEY = "linux_api_server_key"
     }
 }

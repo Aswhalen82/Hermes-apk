@@ -64,6 +64,8 @@ class HermesApp : Application() {
         private set
     lateinit var workspaceDir: File
         private set
+    lateinit var ubuntuRuntimeManager: com.hermes.nativeagent.core.linux.UbuntuRuntimeManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -181,6 +183,20 @@ class HermesApp : Application() {
             approvalGate = approvalGate,
             promptBuilder = promptBuilder
         )
+
+        ubuntuRuntimeManager = com.hermes.nativeagent.core.linux.UbuntuRuntimeManager(
+            context = this,
+            settingsRepository = settingsRepository,
+            vault = vault,
+            httpClient = httpClient,
+            gatewayClient = gatewayClient,
+            workspaceDir = workspaceDir,
+            primaryProviderSupplier = {
+                val primary = database.listProviders().sortedBy { it.priority }.firstOrNull { it.enabled }
+                val key = if (primary != null && primary.apiKeyRef.isNotBlank()) vault.getSecret(primary.apiKeyRef) else ""
+                primary to key
+            }
+        )
     }
 
     private fun resolveActiveEndpoints(): List<ActiveEndpoint> {
@@ -227,11 +243,19 @@ class HermesApp : Application() {
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply { description = getString(R.string.channel_approval_desc) }
             )
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_LINUX,
+                    "Hermes Ubuntu Gateway",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = "Menjaga runtime Ubuntu Linux & gateway Hermes Agent aktif di latar belakang" }
+            )
         }
     }
 
     companion object {
         const val CHANNEL_CRON = "hermes_cron_channel"
         const val CHANNEL_APPROVAL = "hermes_approval_channel"
+        const val CHANNEL_LINUX = "hermes_linux_channel"
     }
 }

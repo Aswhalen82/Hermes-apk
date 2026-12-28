@@ -1,13 +1,16 @@
 # Hermes Native (Android)
 
-Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — ringan, cepat, mendukung perangkat **Non-Root** maupun **Root** (`su` & Linux `chroot`). Selaras dengan mekanisme dan tema **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)**.
+Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — mendukung mode agen lokal yang ringan **maupun** runtime **Ubuntu 24.04.5 LTS ARM64** asli untuk menjalankan **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)** secara langsung di perangkat **Non-Root (`PRoot`)** tanpa Termux dan **Root (`chroot`)**.
 
 ## Fitur Utama
 
-- **Pilihan Lingkungan Root & Non-Root** — deteksi otomatis status perangkat (`Magisk`, `KernelSU`, `APatch`, `Termux`, `chroot`) dengan tombol uji langsung dan pilihan profil:
-  - **Non-Root (Sandbox)** — aman untuk semua perangkat tanpa akses root.
-  - **Root (`su`)** — opsional dengan konfirmasi manual per perintah.
-  - **Root + Chroot Linux** — jalankan perintah di dalam rootfs Linux (Ubuntu/Debian/PocketVPS).
+- **Runtime Ubuntu 24.04.5 ARM64 Bawaan (Tab `Linux`)** — jalankan `NousResearch/hermes-agent` asli langsung di HP (`arm64-v8a`):
+  - **Non-Root (`PRoot`)** — pustaka `PRoot` ARM64 bawaan di dalam APK (tanpa perlu memasang Termux).
+  - **Root (`Native Chroot`)** — eksekusi native chroot tanpa overhead emulasi untuk perangkat rooted (`Magisk`, `KernelSU`, `APatch`).
+  - **Wizard 4 Langkah** — unduh Ubuntu Base 24.04.5 ARM64 (verifikasi SHA-256), pasang dependensi `apt`, clone & pasang `NousResearch/hermes-agent`, lalu jalankan gateway lokal `127.0.0.1:8642`.
+  - **Foreground Service & Log Live** — gateway tetap berjalan di latar belakang dengan notifikasi + tombol hentikan, terminal log monospace, shell Ubuntu interaktif, update `git pull`, tautan WebUI (`127.0.0.1:9120`), dan koneksi 1-ketuk ke tab **Chat**.
+  - **Catatan Ukuran**: APK tetap ramping (~2 MB); Ubuntu Base diunduh saat pertama kali dipasang di perangkat (total instalasi awal sekitar 500 MB–1 GB, disarankan Wi-Fi & ruang kosong minimal 2,5 GB).
+- **Pilihan Lingkungan Root & Non-Root** — deteksi otomatis status perangkat (`Magisk`, `KernelSU`, `APatch`, `Termux`, `chroot`) dengan tombol uji langsung dan konfirmasi opsional per perintah.
 - **Skin & Aksen Resmi Hermes** — *Nous Dark*, *Noir OLED*, *Catppuccin*, *Classic Amber*, dan *GitHub Light*, lengkap dengan 10 swatch warna aksen (`/skin`, `/accent`).
 - **Auto-Fetch Model & Multi-Provider** — ambil daftar model langsung dari endpoint provider (`/v1/models` & fallback `/api/tags` Ollama), mendukung failover otomatis serta inspeksi status **Remote Hermes Gateway** (`/v1/health`, skill, toolset).
 - **Vision & Lampiran File** — lampirkan gambar (model multimodal) maupun file teks/kode langsung dari komposer chat.
@@ -35,6 +38,7 @@ Untuk build rilis teroptimasi (R8 minify + shrink resources):
 gradle assembleRelease
 ```
 
-## Lisensi
+## Lisensi & Atribusi
 
-Dirilis dengan lisensi [MIT](LICENSE).
+Kode aplikasi dirilis dengan lisensi [MIT](LICENSE). Atribusi komponen biner pihak ketiga tersedia di [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+

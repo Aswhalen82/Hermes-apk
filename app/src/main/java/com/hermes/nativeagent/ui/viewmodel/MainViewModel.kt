@@ -890,11 +890,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- Ubuntu Linux Runtime (v2.0.0) ---
+
+    val linuxState = app.ubuntuRuntimeManager.state
+    val linuxLogs = app.ubuntuRuntimeManager.logs
+
+    fun refreshLinuxStatus() = app.ubuntuRuntimeManager.refreshStatus()
+    fun setLinuxRuntimeMode(mode: com.hermes.nativeagent.core.linux.LinuxRuntimeMode) =
+        app.ubuntuRuntimeManager.setRuntimeMode(mode)
+    fun setLinuxChrootPath(path: String) {
+        app.ubuntuRuntimeManager.setChrootPath(path)
+        showToast("Path chroot Ubuntu disimpan.")
+    }
+    fun setProotNoSeccomp(enabled: Boolean) = app.ubuntuRuntimeManager.setProotNoSeccomp(enabled)
+    fun runLinuxFullSetup() = app.ubuntuRuntimeManager.runFullSetup()
+    fun installLinuxRootfs() = app.ubuntuRuntimeManager.installRootfs()
+    fun installLinuxDeps() = app.ubuntuRuntimeManager.installDependencies()
+    fun installLinuxHermes() = app.ubuntuRuntimeManager.installHermes()
+    fun updateLinuxHermes() = app.ubuntuRuntimeManager.updateHermes()
+    fun startLinuxGateway() {
+        runCatching { com.hermes.nativeagent.core.linux.HermesLinuxService.start(app) }
+            .onFailure { app.ubuntuRuntimeManager.startGateway() }
+    }
+    fun stopLinuxGateway() {
+        runCatching { com.hermes.nativeagent.core.linux.HermesLinuxService.stop(app) }
+            .onFailure { app.ubuntuRuntimeManager.stopGateway() }
+    }
+    fun runLinuxShellCommand(cmd: String) = app.ubuntuRuntimeManager.runInteractiveCommand(cmd)
+    fun probeLinuxGatewayHealth() = app.ubuntuRuntimeManager.probeGatewayHealthNow()
+    fun clearLinuxLogs() = app.ubuntuRuntimeManager.clearLogs()
+    fun cancelLinuxTask() = app.ubuntuRuntimeManager.cancelActiveTask()
+    fun resetLinuxRootfs() = app.ubuntuRuntimeManager.resetRootfs()
+
+    fun connectChatToUbuntuGateway() {
+        val key = app.ubuntuRuntimeManager.ensureApiServerKey()
+        vault.putSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN, key)
+        app.settingsRepository.update {
+            it.copy(
+                agentMode = AgentMode.REMOTE_GATEWAY,
+                remoteGatewayUrl = com.hermes.nativeagent.core.linux.UbuntuConstants.GATEWAY_BASE_URL,
+                remoteGatewayModel = "hermes-agent"
+            )
+        }
+        showToast("Chat terhubung ke Ubuntu Hermes Gateway (127.0.0.1:8642)!")
+    }
+
     fun exportFullBackupJson(): String {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "1.3.0")
+            put("version", "2.0.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

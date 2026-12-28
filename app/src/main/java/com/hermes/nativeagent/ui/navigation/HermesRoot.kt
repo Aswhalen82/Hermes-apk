@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,7 @@ import com.hermes.nativeagent.ui.components.VoiceController
 import com.hermes.nativeagent.ui.screens.CapabilitiesScreen
 import com.hermes.nativeagent.ui.screens.ChatScreen
 import com.hermes.nativeagent.ui.screens.CronScreen
+import com.hermes.nativeagent.ui.screens.LinuxScreen
 import com.hermes.nativeagent.ui.screens.SettingsScreen
 import com.hermes.nativeagent.ui.theme.HermesTokens
 import com.hermes.nativeagent.ui.viewmodel.MainViewModel
@@ -80,6 +82,7 @@ private enum class NavDest(
     val unselectedIcon: ImageVector
 ) {
     CHAT("Chat", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
+    LINUX("Linux", Icons.Rounded.Terminal, Icons.Rounded.Terminal),
     CAPABILITIES("Kapabilitas", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
     CRON("Cron", Icons.Rounded.Schedule, Icons.Outlined.Schedule),
     SETTINGS("Setelan", Icons.Rounded.Settings, Icons.Outlined.Settings)
@@ -144,7 +147,9 @@ fun HermesRoot(
                             label = {
                                 Text(
                                     dest.label,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             },
@@ -170,6 +175,10 @@ fun HermesRoot(
                     onPrefillConsumed = onSharedTextConsumed,
                     onOpenSessions = { showSessionsSheet = true },
                     onOpenSettings = { currentDest = NavDest.SETTINGS }
+                )
+                NavDest.LINUX -> LinuxScreen(
+                    viewModel = viewModel,
+                    onOpenChat = { currentDest = NavDest.CHAT }
                 )
                 NavDest.CAPABILITIES -> CapabilitiesScreen(viewModel)
                 NavDest.CRON -> CronScreen(viewModel)

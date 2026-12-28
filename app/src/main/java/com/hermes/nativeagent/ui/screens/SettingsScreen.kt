@@ -665,7 +665,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v1.3.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v2.0.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )

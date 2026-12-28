@@ -263,5 +263,9 @@ data class AppSettings(
     val executionProfile: com.hermes.nativeagent.core.env.ExecutionProfile =
         com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX,
     val chrootPath: String = "/data/local/ubuntu",
-    val rootAlwaysConfirm: Boolean = true
+    val rootAlwaysConfirm: Boolean = true,
+    val linuxRuntimeMode: com.hermes.nativeagent.core.linux.LinuxRuntimeMode =
+        com.hermes.nativeagent.core.linux.LinuxRuntimeMode.PROOT,
+    val linuxChrootPath: String = com.hermes.nativeagent.core.linux.UbuntuConstants.DEFAULT_CHROOT_PATH,
+    val prootNoSeccomp: Boolean = false
 )
