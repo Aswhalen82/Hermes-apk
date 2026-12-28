@@ -96,7 +96,8 @@ class LinuxRuntimeTest {
             nativeLibDir = "/data/app/lib/arm64",
             rootfsDir = "/data/user/0/pkg/files/ubuntu-rootfs",
             workspaceDir = "/data/user/0/pkg/files/hermes/workspace",
-            shellCommand = "hermes --version"
+            shellCommand = "hermes --version",
+            extraEnv = mapOf("HERMES_ANDROID_API_KEY" to "abc123", "HERMES_ANDROID_DNS_SERVERS" to "192.168.1.1 8.8.8.8")
         )
         assertEquals("/data/app/lib/arm64/libproot.so", prootCmd[0])
         assertTrue(prootCmd.contains("--link2symlink"))
@@ -104,6 +105,10 @@ class LinuxRuntimeTest {
         assertTrue(prootCmd.contains("-0"))
         assertTrue(prootCmd.contains("/data/user/0/pkg/files/ubuntu-rootfs"))
         assertTrue(prootCmd.contains("/data/user/0/pkg/files/hermes/workspace:/workspace"))
+        val envIFlagIdx = prootCmd.indexOf("-i")
+        val apiEnvIdx = prootCmd.indexOf("HERMES_ANDROID_API_KEY=abc123")
+        val bashIdx = prootCmd.indexOf("/bin/bash")
+        assertTrue(envIFlagIdx in 1 until apiEnvIdx && apiEnvIdx < bashIdx)
         assertEquals("hermes --version", prootCmd.last())
 
         val envNormal = UbuntuRuntimeManager.buildProotEnv("/lib/arm64", "/cache/tmp", noSeccomp = false)
@@ -120,17 +125,38 @@ class LinuxRuntimeTest {
             rootfsDir = "/data/local/hermes-ubuntu",
             workspaceDir = "/data/user/0/pkg/files/ws",
             shellCommand = "echo 'hello world'",
-            extraEnv = mapOf("API_SERVER_PORT" to "8642")
+            extraEnv = mapOf("API_SERVER_PORT" to "8642"),
+            dnsServers = listOf("2001:4860:4860::8888", "192.168.1.1")
         )
         assertEquals("/system/bin/su", chrootCmd[0])
         assertEquals("-c", chrootCmd[1])
         assertTrue(chrootCmd[2].contains("mountpoint -q"))
+        assertTrue(chrootCmd[2].contains("rm -f '/data/local/hermes-ubuntu'/etc/resolv.conf"))
+        assertTrue(chrootCmd[2].contains("192.168.1.1"))
         assertTrue(chrootCmd[2].contains("chroot '/data/local/hermes-ubuntu'"))
         assertTrue(chrootCmd[2].contains("API_SERVER_PORT='8642'"))
 
         val unmount = UbuntuRuntimeManager.buildChrootUnmountScript("/data/local/hermes-ubuntu")
         assertTrue(unmount.indexOf("/workspace") < unmount.indexOf("/dev/pts"))
         assertTrue(unmount.indexOf("/dev/pts") < unmount.indexOf("/proc"))
+    }
+
+    @Test
+    fun `dns ordering resolv formatting and diagnostic extraction work`() {
+        val ordered = UbuntuRuntimeManager.orderDnsServers(
+            listOf("2001:4860:4860::8888", "192.168.1.1", "8.8.8.8; rm -rf /", "192.168.1.1", "10.0.0.1")
+        )
+        assertEquals(listOf("192.168.1.1", "10.0.0.1", "8.8.8.8", "1.1.1.1", "9.9.9.9", "2001:4860:4860::8888"), ordered)
+
+        val resolv = UbuntuRuntimeManager.formatResolvConf(listOf("192.168.1.1"))
+        assertTrue(resolv.startsWith("nameserver 192.168.1.1\n"))
+        assertTrue(resolv.contains("options timeout:2 attempts:2 single-request\n"))
+
+        val err = UbuntuRuntimeManager.extractDiagnosticError(
+            "fatal: unable to access 'https://github.com/NousResearch/hermes-agent.git/': Could not resolve host: github.com"
+        )
+        assertTrue(err != null && err.contains("Could not resolve host"))
+        assertEquals(null, UbuntuRuntimeManager.extractDiagnosticError("[1/4] Mengambil source resmi..."))
     }
 
     @Test

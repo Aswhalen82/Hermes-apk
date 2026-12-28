@@ -1,6 +1,7 @@
 package com.hermes.nativeagent.core.linux
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.StatFs
 import com.hermes.nativeagent.core.env.EnvironmentManager
@@ -68,6 +69,9 @@ object UbuntuConstants {
         "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz"
     const val UBUNTU_BASE_SHA256 =
         "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"
+    const val HERMES_SOURCE_TARBALL_URL =
+        "https://codeload.github.com/NousResearch/hermes-agent/tar.gz/refs/heads/main"
+    const val EXIT_CODE_NEED_HOST_TARBALL = 42
     const val GATEWAY_HOST = "127.0.0.1"
     const val GATEWAY_PORT = 8642
     const val GATEWAY_BASE_URL = "http://127.0.0.1:8642/v1"
@@ -109,6 +113,8 @@ class UbuntuRuntimeManager(
     private var activeProcess: Process? = null
     @Volatile
     private var gatewayProcess: Process? = null
+    @Volatile
+    private var lastDiagnosticError: String? = null
     private var healthPollJob: Job? = null
 
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -476,13 +482,17 @@ class UbuntuRuntimeManager(
         }
         beginTask("Memasang dependensi Linux (apt)...", 25)
         stageScriptsToRootfs()
-        val code = runInsideLinux("bash /root/.hermes-android/scripts/bootstrap-env.sh", emptyMap())
+        val code = runInsideLinux(
+            command = "bash /root/.hermes-android/scripts/bootstrap-env.sh",
+            extraEnv = buildDnsEnv()
+        )
         refreshStatus()
         if (code == 0) {
             finishTask("Dependensi Linux siap!")
             true
         } else {
-            failTask("Instalasi dependensi gagal (exit=$code). Cek log di bawah.")
+            val detail = lastDiagnosticError?.let { ": $it" }.orEmpty()
+            failTask("Instalasi dependensi gagal (exit=$code)$detail")
             false
         }
     }
@@ -492,19 +502,83 @@ class UbuntuRuntimeManager(
             failTask("Ubuntu rootfs belum terpasang.")
             return@withContext false
         }
+        if (!_state.value.depsInstalled) {
+            appendLog("INFO: Dependensi Linux belum siap, menjalankan Langkah 2 otomatis...")
+            if (!doInstallDeps()) return@withContext false
+        }
         ensureApiServerKey()
         beginTask("Memasang NousResearch/hermes-agent...", 35)
         stageScriptsToRootfs()
-        val code = runInsideLinux(
+        val env = buildHermesEnv(includeProvider = true)
+        var code = runInsideLinux(
             command = "bash /root/.hermes-android/scripts/install-hermes.sh",
-            extraEnv = buildHermesEnv(includeProvider = true)
+            extraEnv = env
         )
+        if (code == UbuntuConstants.EXIT_CODE_NEED_HOST_TARBALL) {
+            appendLog("INFO: Mengunduh source NousResearch/hermes-agent lewat jaringan Android native (bypass DNS/TLS Linux)...")
+            _state.update { it.copy(currentTask = "Mengunduh source Hermes via Android...", progressPct = 45) }
+            val stagedTar = File(workspaceDir, ".hermes-agent-src.tar.gz")
+            val downloaded = downloadHermesTarballViaHost(stagedTar)
+            if (downloaded) {
+                _state.update { it.copy(currentTask = "Memasang NousResearch/hermes-agent...", progressPct = 65) }
+                code = runInsideLinux(
+                    command = "bash /root/.hermes-android/scripts/install-hermes.sh",
+                    extraEnv = env
+                )
+            }
+            runCatching { if (stagedTar.exists()) stagedTar.delete() }
+        }
         refreshStatus()
         if (code == 0) {
             finishTask("Hermes Agent resmi terpasang di Ubuntu!")
             true
         } else {
-            failTask("Instalasi Hermes Agent gagal (exit=$code). Cek log untuk detail.")
+            val detail = lastDiagnosticError?.let { ": $it" }.orEmpty()
+            failTask("Instalasi Hermes Agent gagal (exit=$code)$detail")
+            false
+        }
+    }
+
+    private fun downloadHermesTarballViaHost(destFile: File): Boolean {
+        return try {
+            destFile.parentFile?.mkdirs()
+            val req = Request.Builder()
+                .url(UbuntuConstants.HERMES_SOURCE_TARBALL_URL)
+                .header("Accept-Encoding", "identity")
+                .get()
+                .build()
+            val dlClient = httpClient.newBuilder()
+                .readTimeout(120, TimeUnit.SECONDS)
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .build()
+            dlClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) {
+                    lastDiagnosticError = "HTTP ${res.code} saat mengunduh tarball GitHub via Android"
+                    appendLog("✗ $lastDiagnosticError")
+                    return false
+                }
+                val body = res.body ?: run {
+                    lastDiagnosticError = "Response tarball kosong"
+                    return false
+                }
+                var totalRead = 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(destFile).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            totalRead += n
+                        }
+                    }
+                }
+                appendLog("✓ Source tarball terunduh via Android (${totalRead / (1024 * 1024)} MB)")
+                totalRead > 0L
+            }
+        } catch (e: Exception) {
+            lastDiagnosticError = e.message ?: "Gagal mengunduh tarball via Android"
+            appendLog("✗ Fallback unduh Android gagal: $lastDiagnosticError")
             false
         }
     }
@@ -639,8 +713,27 @@ class UbuntuRuntimeManager(
         }
     }
 
+    private fun buildDnsEnv(): Map<String, String> {
+        val dnsList = readActiveDnsServers()
+        return if (dnsList.isNotEmpty()) {
+            mapOf("HERMES_ANDROID_DNS_SERVERS" to dnsList.joinToString(" "))
+        } else emptyMap()
+    }
+
+    private fun readActiveDnsServers(): List<String> = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching orderDnsServers(emptyList())
+        val linkProps = cm.getLinkProperties(cm.activeNetwork) ?: return@runCatching orderDnsServers(emptyList())
+        val raw = linkProps.dnsServers.mapNotNull { addr ->
+            val host = addr.hostAddress?.substringBefore('%')?.trim().orEmpty()
+            if (host.isNotEmpty()) host else null
+        }
+        orderDnsServers(raw)
+    }.getOrElse { orderDnsServers(emptyList()) }
+
     private fun buildHermesEnv(includeProvider: Boolean): Map<String, String> {
         val map = mutableMapOf<String, String>()
+        map.putAll(buildDnsEnv())
         val apiKey = ensureApiServerKey()
         map["HERMES_ANDROID_API_KEY"] = apiKey
         map["API_SERVER_KEY"] = apiKey
@@ -662,16 +755,21 @@ class UbuntuRuntimeManager(
 
     private suspend fun runInsideLinux(command: String, extraEnv: Map<String, String>): Int =
         withContext(Dispatchers.IO) {
+            lastDiagnosticError = null
             try {
                 val pb = buildProcessBuilder(command, extraEnv)
                 val proc = pb.redirectErrorStream(true).start()
                 activeProcess = proc
-                proc.inputStream.bufferedReader().forEachLine { line -> appendLog(line) }
+                proc.inputStream.bufferedReader().forEachLine { line ->
+                    extractDiagnosticError(line)?.let { lastDiagnosticError = it }
+                    appendLog(line)
+                }
                 val exit = proc.waitFor()
                 activeProcess = null
                 exit
             } catch (e: Exception) {
                 activeProcess = null
+                lastDiagnosticError = e.message ?: "Gagal menjalankan proses Linux"
                 appendLog("ERROR eksekusi Linux: ${e.message}")
                 -1
             }
@@ -686,7 +784,8 @@ class UbuntuRuntimeManager(
                 nativeLibDir = nativeDir,
                 rootfsDir = rootPath,
                 workspaceDir = workspaceDir.absolutePath,
-                shellCommand = command
+                shellCommand = command,
+                extraEnv = extraEnv
             )
             ProcessBuilder(cmd).also { pb ->
                 pb.directory(context.filesDir)
@@ -694,18 +793,19 @@ class UbuntuRuntimeManager(
                 buildProotEnv(
                     nativeLibDir = nativeDir,
                     tmpDir = prootTmpDir.absolutePath,
-                    noSeccomp = s.prootNoSeccomp,
-                    extraEnv = extraEnv
+                    noSeccomp = s.prootNoSeccomp
                 ).forEach { (k, v) -> env[k] = v }
             }
         } else {
             val su = EnvironmentManager.findSuBinary() ?: "su"
+            val dnsList = readActiveDnsServers()
             val cmd = buildChrootCommand(
                 suBin = su,
                 rootfsDir = rootPath,
                 workspaceDir = workspaceDir.absolutePath,
                 shellCommand = command,
-                extraEnv = extraEnv
+                extraEnv = extraEnv,
+                dnsServers = dnsList
             )
             ProcessBuilder(cmd)
         }
@@ -750,12 +850,44 @@ class UbuntuRuntimeManager(
     }.getOrDefault(0L)
 
     companion object {
+        private val VALID_IP_REGEX = Regex("^[0-9a-fA-F.:]+$")
+
         fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
 
         fun generateApiServerKey(): String {
             val bytes = ByteArray(24)
             SecureRandom().nextBytes(bytes)
             return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        fun orderDnsServers(rawServers: List<String>): List<String> {
+            val clean = rawServers.map { it.trim() }.filter { VALID_IP_REGEX.matches(it) }
+            val ipv4 = clean.filter { '.' in it }
+            val ipv6 = clean.filter { ':' in it }
+            val fallbacks = listOf("8.8.8.8", "1.1.1.1", "9.9.9.9")
+            return (ipv4 + fallbacks + ipv6).distinct()
+        }
+
+        fun formatResolvConf(dnsServers: List<String>): String = buildString {
+            orderDnsServers(dnsServers).forEach { ns -> append("nameserver ").append(ns).append('\n') }
+            append("options timeout:2 attempts:2 single-request\n")
+        }
+
+        fun extractDiagnosticError(line: String): String? {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return null
+            val lower = trimmed.lowercase()
+            val matches = lower.startsWith("fatal:") ||
+                lower.startsWith("error:") ||
+                lower.startsWith("curl:") ||
+                "unable to access" in lower ||
+                "could not resolve" in lower ||
+                "certificate verification failed" in lower ||
+                "gnutls_handshake" in lower ||
+                "failed to connect" in lower ||
+                "permission denied" in lower ||
+                "no such file or directory" in lower
+            return if (matches) trimmed.take(220) else null
         }
 
         fun isSafeChrootDeletePath(rawPath: String): Boolean {
@@ -786,30 +918,32 @@ class UbuntuRuntimeManager(
             nativeLibDir: String,
             rootfsDir: String,
             workspaceDir: String,
-            shellCommand: String
-        ): List<String> = listOf(
-            "$nativeLibDir/libproot.so",
-            "--link2symlink",
-            "--kill-on-exit",
-            "-0",
-            "-r", rootfsDir,
-            "-b", "/dev",
-            "-b", "/proc",
-            "-b", "/sys",
-            "-b", "$workspaceDir:/workspace",
-            "-w", "/root",
-            "/usr/bin/env",
-            "-i",
-            "HOME=/root",
-            "USER=root",
-            "TERM=xterm-256color",
-            "LANG=C.UTF-8",
-            "LC_ALL=C.UTF-8",
-            "PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "/bin/bash",
-            "-c",
-            shellCommand
-        )
+            shellCommand: String,
+            extraEnv: Map<String, String> = emptyMap()
+        ): List<String> = buildList {
+            add("$nativeLibDir/libproot.so")
+            add("--link2symlink")
+            add("--kill-on-exit")
+            add("-0")
+            add("-r"); add(rootfsDir)
+            add("-b"); add("/dev")
+            add("-b"); add("/proc")
+            add("-b"); add("/sys")
+            add("-b"); add("$workspaceDir:/workspace")
+            add("-w"); add("/root")
+            add("/usr/bin/env")
+            add("-i")
+            add("HOME=/root")
+            add("USER=root")
+            add("TERM=xterm-256color")
+            add("LANG=C.UTF-8")
+            add("LC_ALL=C.UTF-8")
+            add("PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+            extraEnv.forEach { (k, v) -> add("$k=$v") }
+            add("/bin/bash")
+            add("-c")
+            add(shellCommand)
+        }
 
         fun buildProotEnv(
             nativeLibDir: String,
@@ -829,21 +963,24 @@ class UbuntuRuntimeManager(
             rootfsDir: String,
             workspaceDir: String,
             shellCommand: String,
-            extraEnv: Map<String, String> = emptyMap()
+            extraEnv: Map<String, String> = emptyMap(),
+            dnsServers: List<String> = emptyList()
         ): List<String> {
             val r = shellQuote(rootfsDir)
             val w = shellQuote(workspaceDir)
             val envAssignments = extraEnv.entries.joinToString(" ") { (k, v) ->
                 "$k=${shellQuote(v)}"
             }
+            val resolvEsc = shellQuote(formatResolvConf(dnsServers))
             val script = buildString {
-                append("mkdir -p $r/proc $r/sys $r/dev $r/dev/pts $r/workspace && ")
+                append("mkdir -p $r/proc $r/sys $r/dev $r/dev/pts $r/workspace $r/etc && ")
                 append("mountpoint -q $r/proc || mount -t proc proc $r/proc; ")
                 append("mountpoint -q $r/sys || mount -t sysfs sysfs $r/sys; ")
                 append("mountpoint -q $r/dev || mount -o bind /dev $r/dev; ")
                 append("mountpoint -q $r/dev/pts || mount -t devpts devpts $r/dev/pts; ")
                 append("mountpoint -q $r/workspace || mount -o bind $w $r/workspace; ")
-                append("if [ ! -s $r/etc/resolv.conf ]; then printf 'nameserver 8.8.8.8\\nnameserver 1.1.1.1\\n' > $r/etc/resolv.conf; fi; ")
+                append("rm -f $r/etc/resolv.conf && printf '%s' $resolvEsc > $r/etc/resolv.conf; ")
+                append("grep -q '127.0.0.1' $r/etc/hosts 2>/dev/null || { rm -f $r/etc/hosts; printf '127.0.0.1 localhost\\n::1 localhost ip6-localhost ip6-loopback\\n' > $r/etc/hosts; }; ")
                 append("chroot $r /usr/bin/env -i HOME=/root USER=root TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8 ")
                 append("PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ")
                 if (envAssignments.isNotEmpty()) append("$envAssignments ")

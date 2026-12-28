@@ -6,12 +6,29 @@ export LANG=C.UTF-8
 export HOME=/root
 export HERMES_HOME=/root/.hermes
 export PATH="/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
+export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+export SSL_CERT_DIR=/etc/ssl/certs
+export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 
 INSTALL_DIR="/opt/hermes-agent"
 ENV_FILE="$HERMES_HOME/.env"
 PID_FILE="$HERMES_HOME/gateway.pid"
 
 mkdir -p "$HERMES_HOME"
+
+if [ -n "${HERMES_ANDROID_DNS_SERVERS:-}" ] || [ ! -s /etc/resolv.conf ]; then
+  rm -f /etc/resolv.conf
+  {
+    for ns in ${HERMES_ANDROID_DNS_SERVERS:-}; do
+      printf "nameserver %s\n" "$ns"
+    done
+    printf "nameserver 8.8.8.8\nnameserver 1.1.1.1\nnameserver 9.9.9.9\n"
+    printf "options timeout:2 attempts:2 single-request\n"
+  } | awk '!seen[$0]++' > /etc/resolv.conf
+  chmod 644 /etc/resolv.conf || true
+fi
 
 if [ -f "$ENV_FILE" ]; then
   set -a
