@@ -21,7 +21,9 @@ enum class ApprovalDecision {
  */
 class ApprovalGate(
     private val policySupplier: () -> ApprovalPolicy,
-    private val autoDenyInteractive: Boolean = false
+    private val autoDenyInteractive: Boolean = false,
+    private val onApprovalRequested: ((ApprovalRequest) -> Unit)? = null,
+    private val onApprovalCleared: (() -> Unit)? = null
 ) {
     private val _pending = MutableStateFlow<ApprovalRequest?>(null)
     val pendingRequest: StateFlow<ApprovalRequest?> = _pending.asStateFlow()
@@ -55,13 +57,15 @@ class ApprovalGate(
 
         val deferred = CompletableDeferred<ApprovalDecision>()
         activeDeferred = deferred
-        _pending.value = ApprovalRequest(
+        val req = ApprovalRequest(
             id = UUID.randomUUID().toString(),
             toolName = toolName,
             summary = summary,
             argumentsJson = argumentsJson,
             riskLevel = riskLevel
         )
+        _pending.value = req
+        onApprovalRequested?.invoke(req)
         return try {
             when (deferred.await()) {
                 ApprovalDecision.APPROVE_ONCE -> true
@@ -74,6 +78,7 @@ class ApprovalGate(
         } finally {
             activeDeferred = null
             _pending.value = null
+            onApprovalCleared?.invoke()
         }
     }
 

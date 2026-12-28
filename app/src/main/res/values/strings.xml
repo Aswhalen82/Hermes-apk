@@ -5,4 +5,10 @@
     <string name="channel_cron_desc">Notifikasi hasil dari tugas cron/terjadwal Hermes Agent</string>
     <string name="channel_approval_name">Izin Alat</string>
     <string name="channel_approval_desc">Permintaan konfirmasi sebelum Hermes menjalankan alat berisiko</string>
+    <string name="shortcut_new_chat">Obrolan Baru</string>
+    <string name="shortcut_new_chat_long">Mulai obrolan Hermes baru</string>
+    <string name="shortcut_linux">Ubuntu Linux</string>
+    <string name="shortcut_linux_long">Buka runtime Ubuntu Linux Hermes</string>
+    <string name="shortcut_voice">Live Voice</string>
+    <string name="shortcut_voice_long">Mulai obrolan suara hands-free</string>
 </resources>

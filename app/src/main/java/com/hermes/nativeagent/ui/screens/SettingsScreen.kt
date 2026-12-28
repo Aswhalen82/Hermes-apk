@@ -664,8 +664,61 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                    val updateInfo by viewModel.updateInfo.collectAsState()
+                    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+                    val updateError by viewModel.updateError.collectAsState()
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.checkForAppUpdate() },
+                            enabled = !isCheckingUpdate,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text("Cek Update", fontSize = 12.sp)
+                        }
+                        updateInfo?.takeIf { it.hasUpdate }?.let { info ->
+                            Button(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(info.releasePageUrl)
+                                            )
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Unduh v${info.latestVersion}", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    updateError?.let { err ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = ext.danger)
+                    }
+                    updateInfo?.let { info ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (info.hasUpdate) "Tersedia versi baru v${info.latestVersion} (sekarang v${info.currentVersion})."
+                            else "Kamu sudah memakai versi terbaru (v${info.currentVersion}).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (info.hasUpdate) ext.success else ext.textMuted
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v2.0.1 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v2.1.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )

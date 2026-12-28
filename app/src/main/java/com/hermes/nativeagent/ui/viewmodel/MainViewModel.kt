@@ -450,6 +450,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeRunJob = viewModelScope.launch {
             try {
                 val effectiveMaxSteps = if (isGoalMode) maxOf(settings.value.maxAgentSteps, 18) else settings.value.maxAgentSteps
+                val activePersona = allPersonas().firstOrNull { it.id == settings.value.activePersonaId }
                 val finalMsg = app.agentEngine.runTurn(
                     sessionHistory = historyForEngine,
                     assistantMessageId = assistantId,
@@ -458,6 +459,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     temperature = settings.value.temperature,
                     remoteGatewayMode = settings.value.agentMode == AgentMode.REMOTE_GATEWAY,
                     activeTurnImages = images,
+                    personaHint = activePersona?.systemInstruction.orEmpty(),
                     callbacks = AgentRunCallbacks(
                         onStatus = { status -> _statusText.value = status },
                         onAssistantUpdated = { updated ->
@@ -475,6 +477,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _memoryDocs.value = app.memoryManager.listDocuments()
                 _skills.value = app.skillManager.listSkills()
                 _cronJobs.value = db.listCronJobs()
+
+                if (!app.isAppInForeground) {
+                    com.hermes.nativeagent.core.notify.HermesNotificationHelper.showReplyReadyNotification(
+                        context = app,
+                        sessionTitle = currentSession?.title ?: "Obrolan Hermes",
+                        replyPreview = finalMsg.content
+                    )
+                }
 
                 if (settings.value.autoTts && onSpeakReply != null) {
                     onSpeakReply(finalMsg.content)
@@ -935,11 +945,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         showToast("Chat terhubung ke Ubuntu Hermes Gateway (127.0.0.1:8642)!")
     }
 
+    // --- Personas, Starred Models & Updates (v2.1.0) ---
+
+    private val _updateInfo = MutableStateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?>(null)
+    val updateInfo: StateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateError = MutableStateFlow<String?>(null)
+    val updateError: StateFlow<String?> = _updateError.asStateFlow()
+
+    fun allPersonas(): List<com.hermes.nativeagent.data.model.AgentPersona> =
+        com.hermes.nativeagent.data.model.DefaultPersonas.all + settings.value.customPersonas
+
+    fun setActivePersona(personaId: String) {
+        app.settingsRepository.update { it.copy(activePersonaId = personaId) }
+        val name = allPersonas().firstOrNull { it.id == personaId }?.name ?: "Hermes"
+        showToast("Persona aktif: $name")
+    }
+
+    fun toggleStarredModel(modelId: String) {
+        val clean = modelId.trim()
+        if (clean.isEmpty()) return
+        app.settingsRepository.update { s ->
+            val next = s.starredModels.toMutableSet()
+            if (!next.add(clean)) next.remove(clean)
+            s.copy(starredModels = next)
+        }
+    }
+
+    fun recordRecentModel(modelId: String) {
+        val clean = modelId.trim()
+        if (clean.isEmpty()) return
+        app.settingsRepository.update { s ->
+            val next = (listOf(clean) + s.recentModels.filterNot { it == clean }).take(6)
+            s.copy(recentModels = next)
+        }
+    }
+
+    fun updateLinuxAutostart(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(linuxAutostart = enabled) }
+    }
+
+    fun checkForAppUpdate() {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            _updateError.value = null
+            app.updateChecker.checkLatest(com.hermes.nativeagent.BuildConfig.VERSION_NAME)
+                .onSuccess { info ->
+                    _updateInfo.value = info
+                    if (!info.hasUpdate) showToast("Sudah memakai versi terbaru (v${info.currentVersion}).")
+                }
+                .onFailure { err ->
+                    _updateError.value = err.message ?: "Gagal memeriksa pembaruan."
+                }
+            _isCheckingUpdate.value = false
+        }
+    }
+
     fun exportFullBackupJson(): String {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "2.0.1")
+            put("version", "2.1.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

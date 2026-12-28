@@ -23,6 +23,12 @@ Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Ma
   - **Skills Hub** — kelola `SKILL.md` lokal maupun pasang langsung dari URL raw GitHub.
   - 13 perintah slash (`/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`).
   - Markdown kaya (heading, blok kode, tabel, task checklist), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
+- **Fitur Mobile Modern (`v2.1.0`)**:
+  - **Mode Live Voice (hands-free)** — siklus otomatis dengar → jawab → baca suara (`TTS`) dengan perintah keluar suara (`"stop"` / `"berhenti"`).
+  - **Notifikasi Aksi Langsung & Latar Belakang** — tombol **Setujui / Tolak** langsung dari notifikasi saat agen meminta izin alat di latar belakang, plus notifikasi saat balasan selesai.
+  - **WebUI In-App Aman** — buka `Hermes Webapp` (`127.0.0.1:9120`) langsung di dalam aplikasi (allowlist host, navigasi Back, tanpa akses file lokal).
+  - **Persona Agen, Model Favorit & Insight Sesi** — profil cepat (*Hermes*, *Coder Linux*, *Riset Cepat*), bintang model favorit, meter konteks & ringkasan sesi (pesan/tool/token), serta opsi **Autostart Gateway Linux**.
+  - **Shortcut Ikon Aplikasi, Share Gambar & Cek Update** — tahan ikon aplikasi untuk *Obrolan Baru*, *Ubuntu Linux*, atau *Live Voice*; bagikan teks/gambar dari aplikasi lain langsung ke komposer (tidak terkirim otomatis); dan cek rilis terbaru langsung dari GitHub di Setelan.
 
 ## Build Lokal
 

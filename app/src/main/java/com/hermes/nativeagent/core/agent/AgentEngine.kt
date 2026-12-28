@@ -39,10 +39,11 @@ class AgentEngine(
         remoteGatewayMode: Boolean,
         excludedTools: Set<String> = emptySet(),
         activeTurnImages: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList(),
+        personaHint: String = "",
         callbacks: AgentRunCallbacks
     ): UiMessage {
         val conversation = mutableListOf<LlmMessage>()
-        val systemPrompt = promptBuilder.buildSystemPrompt(remoteGatewayMode)
+        val systemPrompt = promptBuilder.buildSystemPrompt(remoteGatewayMode, personaHint)
         if (systemPrompt.isNotBlank()) {
             conversation += LlmMessage(role = "system", content = systemPrompt)
         }

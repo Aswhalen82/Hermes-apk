@@ -66,6 +66,11 @@ class HermesApp : Application() {
         private set
     lateinit var ubuntuRuntimeManager: com.hermes.nativeagent.core.linux.UbuntuRuntimeManager
         private set
+    lateinit var updateChecker: com.hermes.nativeagent.core.update.UpdateChecker
+        private set
+
+    @Volatile
+    var isAppInForeground: Boolean = true
 
     override fun onCreate() {
         super.onCreate()
@@ -88,6 +93,7 @@ class HermesApp : Application() {
         mcpClient = McpClient(httpClient)
         modelFetcher = com.hermes.nativeagent.core.llm.ModelFetcher(httpClient)
         gatewayClient = com.hermes.nativeagent.core.llm.HermesGatewayClient(httpClient)
+        updateChecker = com.hermes.nativeagent.core.update.UpdateChecker(httpClient)
 
         toolRegistry = ToolRegistry(
             disabledToolsSupplier = { settingsRepository.current.disabledTools },
@@ -146,7 +152,15 @@ class HermesApp : Application() {
         )
 
         approvalGate = ApprovalGate(
-            policySupplier = { settingsRepository.current.approvalPolicy }
+            policySupplier = { settingsRepository.current.approvalPolicy },
+            onApprovalRequested = { req ->
+                if (!isAppInForeground) {
+                    com.hermes.nativeagent.core.notify.HermesNotificationHelper.showApprovalNotification(this, req)
+                }
+            },
+            onApprovalCleared = {
+                com.hermes.nativeagent.core.notify.HermesNotificationHelper.cancelApprovalNotification(this)
+            }
         )
 
         providerRouter = ProviderRouter(

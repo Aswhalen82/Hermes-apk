@@ -93,7 +93,11 @@ private enum class NavDest(
 fun HermesRoot(
     viewModel: MainViewModel,
     sharedText: String?,
-    onSharedTextConsumed: () -> Unit
+    onSharedTextConsumed: () -> Unit,
+    sharedImageUri: android.net.Uri? = null,
+    onSharedImageConsumed: () -> Unit = {},
+    shortcutAction: String? = null,
+    onShortcutConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val voiceController = remember { VoiceController(context) }
@@ -104,6 +108,7 @@ fun HermesRoot(
     var currentDest by remember { mutableStateOf(NavDest.CHAT) }
     var showSessionsSheet by remember { mutableStateOf(false) }
     var renamingSession by remember { mutableStateOf<ChatSession?>(null) }
+    var startLiveVoiceTrigger by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val toast by viewModel.toastMessage.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
@@ -117,9 +122,28 @@ fun HermesRoot(
         }
     }
 
-    LaunchedEffect(sharedText) {
-        if (!sharedText.isNullOrBlank()) {
+    LaunchedEffect(sharedText, sharedImageUri) {
+        if (!sharedText.isNullOrBlank() || sharedImageUri != null) {
             currentDest = NavDest.CHAT
+        }
+    }
+
+    LaunchedEffect(shortcutAction) {
+        when (shortcutAction) {
+            com.hermes.nativeagent.MainActivity.SHORTCUT_NEW_CHAT -> {
+                viewModel.createNewSession()
+                currentDest = NavDest.CHAT
+                onShortcutConsumed()
+            }
+            com.hermes.nativeagent.MainActivity.SHORTCUT_LINUX -> {
+                currentDest = NavDest.LINUX
+                onShortcutConsumed()
+            }
+            com.hermes.nativeagent.MainActivity.SHORTCUT_LIVE_VOICE -> {
+                currentDest = NavDest.CHAT
+                startLiveVoiceTrigger = true
+                onShortcutConsumed()
+            }
         }
     }
 
@@ -173,6 +197,10 @@ fun HermesRoot(
                     voiceController = voiceController,
                     prefillText = sharedText,
                     onPrefillConsumed = onSharedTextConsumed,
+                    sharedImageUri = sharedImageUri,
+                    onSharedImageConsumed = onSharedImageConsumed,
+                    startLiveVoiceTrigger = startLiveVoiceTrigger,
+                    onLiveVoiceTriggerConsumed = { startLiveVoiceTrigger = false },
                     onOpenSessions = { showSessionsSheet = true },
                     onOpenSettings = { currentDest = NavDest.SETTINGS }
                 )

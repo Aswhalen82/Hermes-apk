@@ -7,9 +7,13 @@ class PromptBuilder(
     private val memoryManager: MemoryManager,
     private val skillManager: SkillManager
 ) {
-    fun buildSystemPrompt(remoteGatewayMode: Boolean = false): String {
+    fun buildSystemPrompt(
+        remoteGatewayMode: Boolean = false,
+        personaHint: String = ""
+    ): String {
         if (remoteGatewayMode) {
-            return memoryManager.read(MemoryManager.FILE_SOUL).trim()
+            val base = memoryManager.read(MemoryManager.FILE_SOUL).trim()
+            return listOf(base, personaHint.trim()).filter { it.isNotBlank() }.joinToString("\n\n")
         }
         val soul = memoryManager.read(MemoryManager.FILE_SOUL).trim()
         val user = memoryManager.read(MemoryManager.FILE_USER).trim()
@@ -18,6 +22,11 @@ class PromptBuilder(
 
         return buildString {
             appendLine(soul)
+            if (personaHint.isNotBlank()) {
+                appendLine()
+                appendLine("## Persona Aktif")
+                appendLine(personaHint.trim())
+            }
             appendLine()
             appendLine("## Konteks & Mekanisme Hermes Native")
             appendLine("Kamu adalah Hermes Agent yang berjalan secara native di Android.")

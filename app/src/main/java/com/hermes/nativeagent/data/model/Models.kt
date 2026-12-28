@@ -245,6 +245,37 @@ data class CronJob(
 )
 
 @Serializable
+data class AgentPersona(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val systemInstruction: String
+)
+
+object DefaultPersonas {
+    val all = listOf(
+        AgentPersona(
+            id = "default",
+            name = "Hermes",
+            subtitle = "Asisten otonom seimbang",
+            systemInstruction = ""
+        ),
+        AgentPersona(
+            id = "coder",
+            name = "Coder Linux",
+            subtitle = "Fokus kode, shell & debugging",
+            systemInstruction = "Fokus sebagai senior software engineer & sysadmin Linux. Berikan jawaban ringkas, kode lengkap siap pakai, dan verifikasi setiap perubahan."
+        ),
+        AgentPersona(
+            id = "research",
+            name = "Riset Cepat",
+            subtitle = "Ringkasan padat & terstruktur",
+            systemInstruction = "Fokus sebagai analis riset. Sajikan temuan inti dalam poin/tabel rapi, pisahkan fakta vs asumsi, dan hindari basa-basi."
+        )
+    )
+}
+
+@Serializable
 data class AppSettings(
     val agentMode: AgentMode = AgentMode.LOCAL_AGENT,
     val approvalPolicy: ApprovalPolicy = ApprovalPolicy.AUTO_SAFE,
@@ -267,5 +298,10 @@ data class AppSettings(
     val linuxRuntimeMode: com.hermes.nativeagent.core.linux.LinuxRuntimeMode =
         com.hermes.nativeagent.core.linux.LinuxRuntimeMode.PROOT,
     val linuxChrootPath: String = com.hermes.nativeagent.core.linux.UbuntuConstants.DEFAULT_CHROOT_PATH,
-    val prootNoSeccomp: Boolean = false
+    val prootNoSeccomp: Boolean = false,
+    val linuxAutostart: Boolean = false,
+    val starredModels: Set<String> = emptySet(),
+    val recentModels: List<String> = emptyList(),
+    val activePersonaId: String = "default",
+    val customPersonas: List<AgentPersona> = emptyList()
 )

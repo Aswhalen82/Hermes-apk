@@ -99,6 +99,7 @@ fun LinuxScreen(
     var chrootDraft by remember(settings.linuxChrootPath) { mutableStateOf(settings.linuxChrootPath) }
     var shellInput by remember { mutableStateOf("") }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showWebUiDialog by remember { mutableStateOf(false) }
 
     val logListState = rememberLazyListState()
     LaunchedEffect(logs.size) {
@@ -280,6 +281,27 @@ fun LinuxScreen(
                                 shape = RoundedCornerShape(10.dp)
                             ) { Text("Simpan") }
                         }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = ext.border.copy(alpha = 0.5f))
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Jalankan Gateway otomatis", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Otomatis hidupkan Ubuntu Gateway saat aplikasi dibuka",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = ext.textDim
+                            )
+                        }
+                        Switch(
+                            checked = settings.linuxAutostart,
+                            onCheckedChange = { viewModel.updateLinuxAutostart(it) }
+                        )
                     }
                 }
             }
@@ -464,13 +486,7 @@ fun LinuxScreen(
                             Text("Update Hermes", fontSize = 12.sp)
                         }
                         OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(UbuntuConstants.WEBAPP_URL))
-                                    )
-                                }
-                            },
+                            onClick = { showWebUiDialog = true },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -655,6 +671,15 @@ fun LinuxScreen(
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) { Text("Batal") }
             }
+        )
+    }
+
+    if (showWebUiDialog) {
+        WebUiDialog(
+            url = UbuntuConstants.WEBAPP_URL,
+            title = "Hermes WebUI",
+            onDismiss = { showWebUiDialog = false },
+            onToast = { viewModel.showToast(it) }
         )
     }
 }

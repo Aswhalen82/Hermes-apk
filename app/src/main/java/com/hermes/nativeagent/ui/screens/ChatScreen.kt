@@ -115,6 +115,10 @@ fun ChatScreen(
     voiceController: VoiceController,
     prefillText: String?,
     onPrefillConsumed: () -> Unit,
+    sharedImageUri: android.net.Uri? = null,
+    onSharedImageConsumed: () -> Unit = {},
+    startLiveVoiceTrigger: Boolean = false,
+    onLiveVoiceTriggerConsumed: () -> Unit = {},
     onOpenSessions: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -129,6 +133,7 @@ fun ChatScreen(
     val pendingClarify by viewModel.pendingClarify.collectAsState()
     val todosBySession by viewModel.todosBySession.collectAsState()
     val isListening by voiceController.isListening.collectAsState()
+    val isSpeaking by voiceController.isSpeaking.collectAsState()
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -137,6 +142,8 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var attachedImages by remember { mutableStateOf<List<com.hermes.nativeagent.core.llm.ImageAttachment>>(emptyList()) }
     var showQuickSwitch by remember { mutableStateOf(false) }
+    var showInsightsSheet by remember { mutableStateOf(false) }
+    var liveVoiceActive by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -173,6 +180,47 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(sharedImageUri) {
+        if (sharedImageUri != null) {
+            com.hermes.nativeagent.ui.components.AttachmentEncoder.loadImage(context, sharedImageUri)
+                .onSuccess { img ->
+                    attachedImages = attachedImages + img
+                    viewModel.showToast("Gambar dari aplikasi lain dilampirkan.")
+                }
+                .onFailure { err -> viewModel.showToast("Gagal memuat gambar: ${err.message}") }
+            onSharedImageConsumed()
+        }
+    }
+
+    fun startLiveVoiceLoop() {
+        if (!liveVoiceActive) return
+        voiceController.startListening(
+            onResult = { spoken ->
+                val clean = spoken.trim().lowercase()
+                if (clean in setOf("berhenti", "stop", "selesai", "tutup suara")) {
+                    liveVoiceActive = false
+                    voiceController.stopListening()
+                    voiceController.stopSpeaking()
+                    viewModel.showToast("Mode Live Voice dihentikan.")
+                } else if (liveVoiceActive) {
+                    viewModel.sendMessage(spoken) { reply ->
+                        if (liveVoiceActive) {
+                            voiceController.speak(reply) {
+                                if (liveVoiceActive) startLiveVoiceLoop()
+                            }
+                        }
+                    }
+                }
+            },
+            onError = { msg ->
+                if (liveVoiceActive) {
+                    viewModel.showToast(msg)
+                    liveVoiceActive = false
+                }
+            }
+        )
+    }
+
     LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
@@ -183,12 +231,27 @@ fun ChatScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            voiceController.startListening(
-                onResult = { spoken -> input = if (input.isBlank()) spoken else "$input $spoken" },
-                onError = { msg -> viewModel.showToast(msg) }
-            )
+            if (liveVoiceActive) {
+                startLiveVoiceLoop()
+            } else {
+                voiceController.startListening(
+                    onResult = { spoken -> input = if (input.isBlank()) spoken else "$input $spoken" },
+                    onError = { msg -> viewModel.showToast(msg) }
+                )
+            }
         } else {
+            liveVoiceActive = false
             viewModel.showToast("Izin mikrofon ditolak.")
+        }
+    }
+
+    LaunchedEffect(startLiveVoiceTrigger) {
+        if (startLiveVoiceTrigger) {
+            onLiveVoiceTriggerConsumed()
+            liveVoiceActive = true
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (granted) startLiveVoiceLoop() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -290,7 +353,7 @@ fun ChatScreen(
                                 color = ext.cardSubtle,
                                 border = BorderStroke(1.dp, ext.border),
                                 modifier = Modifier
-                                    .clickable(enabled = !isRunning) { viewModel.compressActiveSession() }
+                                    .clickable { showInsightsSheet = true }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -306,8 +369,63 @@ fun ChatScreen(
                                 }
                             }
                         }
+                        IconButton(onClick = {
+                            if (liveVoiceActive) {
+                                liveVoiceActive = false
+                                voiceController.stopListening()
+                                voiceController.stopSpeaking()
+                            } else {
+                                liveVoiceActive = true
+                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                                if (granted) startLiveVoiceLoop() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (liveVoiceActive) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                contentDescription = if (liveVoiceActive) "Hentikan Live Voice" else "Mode Live Voice",
+                                tint = if (liveVoiceActive) ext.danger else MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(onClick = { viewModel.createNewSession() }) {
                             Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru")
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = liveVoiceActive) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PulsingDot(
+                                color = if (isListening) ext.danger else MaterialTheme.colorScheme.primary,
+                                size = 9.dp
+                            )
+                            Text(
+                                text = when {
+                                    isListening -> "Live Voice • Mendengarkan... (ucap 'stop' untuk keluar)"
+                                    isSpeaking -> "Live Voice • Berbicara..."
+                                    isRunning -> "Live Voice • $statusText"
+                                    else -> "Live Voice aktif"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    liveVoiceActive = false
+                                    voiceController.stopListening()
+                                    voiceController.stopSpeaking()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Selesai", color = ext.danger, fontSize = 11.5.sp)
+                            }
                         }
                     }
                 }
@@ -662,6 +780,82 @@ fun ChatScreen(
         }
     }
 
+    if (showInsightsSheet) {
+        val toolCallCount = remember(messages) { messages.sumOf { it.toolTraces.size } }
+        val userCount = remember(messages) { messages.count { it.role == MessageRole.USER } }
+        val assistantCount = remember(messages) { messages.count { it.role == MessageRole.ASSISTANT } }
+        val ctxRatio = (estTokens / 16000f).coerceIn(0f, 1f)
+        ModalBottomSheet(
+            onDismissRequest = { showInsightsSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Insight Sesi Aktif", style = MaterialTheme.typography.titleMedium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = ext.codeBg, modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("Estimasi Token", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                            Text(ContextCompressor.formatTokenCount(estTokens), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(10.dp), color = ext.codeBg, modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("Pesan", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                            Text("$userCount / $assistantCount", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(10.dp), color = ext.codeBg, modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("Tool Call", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                            Text("$toolCallCount", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { ctxRatio },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
+                )
+                Text(
+                    text = "Penggunaan konteks estimasi terhadap batas ringkas 16k (${(ctxRatio * 100).toInt()}%)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.textMuted
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            showInsightsSheet = false
+                            viewModel.compressActiveSession()
+                        },
+                        enabled = !isRunning && messages.size > 4,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Kompresi") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            showInsightsSheet = false
+                            viewModel.forkActiveSession()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Fork") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(viewModel.exportActiveSessionMarkdown()))
+                            viewModel.showToast("Obrolan diekspor ke clipboard.")
+                            showInsightsSheet = false
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Ekspor") }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
     if (showQuickSwitch) {
         QuickModelSwitchSheet(
             viewModel = viewModel,
@@ -688,6 +882,7 @@ private fun QuickModelSwitchSheet(
     val settings by viewModel.settings.collectAsState()
     val ext = HermesTokens.colors
     val sorted = remember(providers) { providers.sortedBy { it.priority } }
+    val personas = remember(settings.customPersonas) { viewModel.allPersonas() }
     var pickingFor by remember { mutableStateOf<ProviderConfig?>(null) }
 
     ModalBottomSheet(
@@ -699,6 +894,18 @@ private fun QuickModelSwitchSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
+            Text("Persona Agen", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(personas, key = { it.id }) { persona ->
+                    androidx.compose.material3.FilterChip(
+                        selected = settings.activePersonaId == persona.id,
+                        onClick = { viewModel.setActivePersona(persona.id) },
+                        label = { Text(persona.name, fontSize = 11.5.sp) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -706,6 +913,33 @@ private fun QuickModelSwitchSheet(
             ) {
                 Text("Ganti Provider & Model", style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = onOpenSettings) { Text("Kelola", fontSize = 12.5.sp) }
+            }
+            if (settings.starredModels.isNotEmpty()) {
+                Text("Favorit", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                Spacer(Modifier.height(4.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(settings.starredModels.toList()) { modelId ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.clickable {
+                                val primary = sorted.firstOrNull { it.enabled }
+                                if (primary != null) {
+                                    viewModel.updateProviderModel(primary, modelId)
+                                    viewModel.recordRecentModel(modelId)
+                                    onDismiss()
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = "★ ${modelId.substringAfterLast('/')}",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(6.dp))
             if (settings.agentMode == AgentMode.REMOTE_GATEWAY) {
@@ -723,6 +957,7 @@ private fun QuickModelSwitchSheet(
             } else {
                 sorted.forEachIndexed { idx, provider ->
                     val isPrimary = idx == 0 && provider.enabled
+                    val starred = provider.model in settings.starredModels
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (isPrimary) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else ext.cardElevated,
@@ -735,6 +970,7 @@ private fun QuickModelSwitchSheet(
                             .padding(bottom = 8.dp)
                             .clickable {
                                 viewModel.promoteProviderPrimary(provider)
+                                viewModel.recordRecentModel(provider.model)
                                 onDismiss()
                             }
                     ) {
@@ -750,6 +986,16 @@ private fun QuickModelSwitchSheet(
                                     color = if (isPrimary) MaterialTheme.colorScheme.primary else ext.textMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.toggleStarredModel(provider.model) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Text(
+                                    text = if (starred) "★" else "☆",
+                                    color = if (starred) MaterialTheme.colorScheme.primary else ext.textMuted,
+                                    fontSize = 16.sp
                                 )
                             }
                             IconButton(
