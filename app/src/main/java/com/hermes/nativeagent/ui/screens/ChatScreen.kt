@@ -120,7 +120,8 @@ fun ChatScreen(
     startLiveVoiceTrigger: Boolean = false,
     onLiveVoiceTriggerConsumed: () -> Unit = {},
     onOpenSessions: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenLinux: (() -> Unit)? = null
 ) {
     val messages by viewModel.messages.collectAsState()
     val providers by viewModel.providers.collectAsState()
@@ -285,7 +286,7 @@ fun ChatScreen(
     ) {
         // Hermes top bar with live model switcher & token meter
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
@@ -438,6 +439,7 @@ fun ChatScreen(
                 backendReady = backendReady,
                 activeProviderName = activeProviderName,
                 onOpenSettings = onOpenSettings,
+                onOpenLinux = onOpenLinux,
                 onPickPrompt = { prompt ->
                     if (backendReady) dispatchInput(prompt)
                     else {
@@ -632,70 +634,71 @@ fun ChatScreen(
             }
         }
 
-        // Elevated floating pill composer dock
+        // Official Hermes Portal composer (#171635 card, 12dp top corners, 2dp spectrum bottom edge)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = ext.cardElevated,
-                border = BorderStroke(
-                    1.dp,
-                    if (isRunning) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else ext.borderStrong
-                ),
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+                color = ext.composerFill,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 2.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    IconButton(
-                        onClick = { imagePicker.launch("image/*") },
-                        modifier = Modifier.size(38.dp)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Row 1: active Persona & Model micro-header inside composer
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Image,
-                            contentDescription = "Lampirkan gambar",
-                            tint = ext.textMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { textFilePicker.launch("*/*") },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AttachFile,
-                            contentDescription = "Lampirkan file",
-                            tint = ext.textMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { input = if (input.startsWith("/")) "" else "/" },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Perintah & skill",
-                            tint = if (showSlashMenu) MaterialTheme.colorScheme.primary else ext.textMuted,
-                            modifier = Modifier.size(19.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.clickable {
+                                if (backendReady) showQuickSwitch = true else onOpenSettings()
+                            }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (backendReady) ext.success else ext.warning)
+                            )
+                            Text(
+                                text = "${viewModel.allPersonas().firstOrNull { it.id == settings.activePersonaId }?.name ?: "Hermes"} • ${activeModelId.substringAfterLast('/')}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = ext.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 220.dp)
+                            )
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = ext.textDim,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = if (settings.agentMode == AgentMode.REMOTE_GATEWAY) "GATEWAY" else "LOKAL",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
+                            color = if (settings.agentMode == AgentMode.REMOTE_GATEWAY) ext.success else ext.textDim
                         )
                     }
 
+                    // Row 2: full-width clean multi-line editor
                     TextField(
                         value = input,
                         onValueChange = { input = it },
                         placeholder = {
                             Text(
-                                if (isListening) "Mendengarkan..." else "Pesan atau / ...",
+                                if (isListening) "Mendengarkan..." else "Tanya Hermes atau ketik / untuk perintah...",
                                 color = ext.textDim,
-                                fontSize = 14.sp
+                                fontSize = 14.5.sp
                             )
                         },
                         maxLines = 5,
@@ -705,76 +708,111 @@ fun ChatScreen(
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent
                         ),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
 
-                    IconButton(
-                        onClick = {
-                            if (isListening) {
-                                voiceController.stopListening()
-                            } else {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.RECORD_AUDIO
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    voiceController.startListening(
-                                        onResult = { spoken ->
-                                            input = if (input.isBlank()) spoken else "$input $spoken"
-                                        },
-                                        onError = { msg -> viewModel.showToast(msg) }
-                                    )
-                                } else {
-                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            }
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                            contentDescription = "Input suara",
-                            tint = if (isListening) ext.danger else ext.textMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    val canSend = input.isNotBlank() || attachedImages.isNotEmpty()
-                    Surface(
-                        shape = CircleShape,
-                        color = when {
-                            isRunning -> ext.danger
-                            canSend -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.primaryContainer
-                        },
+                    // Row 3: 36dp squircle controls (10dp radius) + high-contrast circular CTA
+                    Row(
                         modifier = Modifier
-                            .padding(start = 2.dp, bottom = 2.dp)
-                            .size(40.dp)
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(
-                            onClick = {
-                                if (isRunning) {
-                                    viewModel.stopGeneration()
-                                } else if (canSend) {
-                                    val prompt = input
-                                    val imgs = attachedImages
-                                    input = ""
-                                    attachedImages = emptyList()
-                                    dispatchInput(prompt, imgs)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ComposerSquircleButton(Icons.Rounded.Image, "Gambar") {
+                                imagePicker.launch("image/*")
+                            }
+                            ComposerSquircleButton(Icons.Rounded.AttachFile, "File") {
+                                textFilePicker.launch("*/*")
+                            }
+                            ComposerSquircleButton(
+                                icon = Icons.Rounded.AutoAwesome,
+                                contentDesc = "Perintah & skill",
+                                tint = if (showSlashMenu) MaterialTheme.colorScheme.primary else ext.textMuted
+                            ) {
+                                input = if (input.startsWith("/")) "" else "/"
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ComposerSquircleButton(
+                                icon = if (isListening) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                contentDesc = "Dikte suara",
+                                tint = if (isListening) ext.danger else ext.textMuted
+                            ) {
+                                if (isListening) {
+                                    voiceController.stopListening()
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        voiceController.startListening(
+                                            onResult = { spoken ->
+                                                input = if (input.isBlank()) spoken else "$input $spoken"
+                                            },
+                                            onError = { msg -> viewModel.showToast(msg) }
+                                        )
+                                    } else {
+                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
                                 }
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (isRunning) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = if (isRunning) "Hentikan" else "Kirim",
-                                tint = when {
-                                    isRunning -> Color.White
-                                    canSend -> MaterialTheme.colorScheme.onPrimary
-                                    else -> MaterialTheme.colorScheme.primary
-                                },
-                                modifier = Modifier.size(19.dp)
-                            )
+
+                            val canSend = input.isNotBlank() || attachedImages.isNotEmpty()
+                            val ctaFill = when {
+                                isRunning -> ext.danger
+                                canSend -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+                                else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)
+                            }
+                            val ctaInk = when {
+                                isRunning -> Color.White
+                                else -> ext.composerFill
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = ctaFill,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (isRunning) {
+                                            viewModel.stopGeneration()
+                                        } else if (canSend) {
+                                            val prompt = input
+                                            val imgs = attachedImages
+                                            input = ""
+                                            attachedImages = emptyList()
+                                            dispatchInput(prompt, imgs)
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isRunning) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = if (isRunning) "Hentikan" else "Kirim",
+                                        tint = ctaInk,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    // Signature 2dp Hermes Portal spectrum bottom edge
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(ext.spectrumStart, ext.spectrumEnd, MaterialTheme.colorScheme.primary)
+                                )
+                            )
+                    )
                 }
             }
         }
@@ -1055,6 +1093,7 @@ private fun EmptyChatWelcome(
     backendReady: Boolean,
     activeProviderName: String,
     onOpenSettings: () -> Unit,
+    onOpenLinux: (() -> Unit)? = null,
     onPickPrompt: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1081,8 +1120,8 @@ private fun EmptyChatWelcome(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = if (backendReady) "Terhubung ke $activeProviderName — memori, skill, todo & tool aktif."
-            else "Agen AI native dengan memori, skill, rencana tugas, MCP & perintah slash.",
+            text = if (backendReady) "Terhubung ke $activeProviderName — sesi, memori, skill & tool aktif."
+            else "Agen AI native dengan runtime Ubuntu Linux, protokol sesi Hermes, memori, skill & MCP.",
             style = MaterialTheme.typography.bodySmall,
             color = ext.textMuted,
             textAlign = TextAlign.Center,
@@ -1092,43 +1131,64 @@ private fun EmptyChatWelcome(
         if (!backendReady) {
             Spacer(Modifier.height(18.dp))
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(12.dp),
+                color = ext.composerFill,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.Settings, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Terminal, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pilih Engine Hermes",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "Jalankan Hermes asli di Ubuntu 24.04 lokal atau hubungkan API / Gateway remote.",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = ext.textMuted
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hubungkan Provider",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Pilih OpenRouter, Nous, OpenAI, Anthropic, Gemini, Ollama, atau Gateway.",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = ext.textMuted
-                        )
-                    }
-                    Button(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Atur", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (onOpenLinux != null) {
+                            Button(
+                                onClick = onOpenLinux,
+                                shape = RoundedCornerShape(9.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Runtime Ubuntu", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onOpenSettings,
+                            shape = RoundedCornerShape(9.dp),
+                            border = BorderStroke(1.dp, ext.borderStrong),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Atur API / Gateway", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -1209,15 +1269,15 @@ private fun ChatBubble(
             horizontalArrangement = Arrangement.End
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp, 6.dp, 18.dp, 18.dp),
-                color = ext.userBubble,
+                shape = RoundedCornerShape(10.dp),
+                color = ext.composerFill,
                 border = BorderStroke(1.dp, ext.userBubbleBorder),
-                modifier = Modifier.widthIn(max = 315.dp)
+                modifier = Modifier.widthIn(max = 320.dp)
             ) {
                 Text(
                     text = message.content,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }
@@ -1312,6 +1372,31 @@ private fun ActionPill(
         ) {
             Icon(icon, null, tint = ext.textMuted, modifier = Modifier.size(13.dp))
             Text(label, fontSize = 11.sp, color = ext.textMuted)
+        }
+    }
+}
+
+@Composable
+private fun ComposerSquircleButton(
+    icon: ImageVector,
+    contentDesc: String,
+    tint: Color = HermesTokens.colors.textMuted,
+    onClick: () -> Unit
+) {
+    val ext = HermesTokens.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = ext.cardElevated.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, ext.border),
+        modifier = Modifier.size(36.dp)
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDesc,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

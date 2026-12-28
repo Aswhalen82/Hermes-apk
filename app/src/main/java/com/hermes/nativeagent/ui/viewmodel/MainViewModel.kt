@@ -154,10 +154,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return session
     }
 
+    private fun remoteSessionIdFor(localSessionId: String): String? =
+        remoteSessionMap[localSessionId] ?: localSessionId.removePrefix("hermes_")
+            .takeIf { localSessionId.startsWith("hermes_") }
+            ?.also { remoteSessionMap[localSessionId] = it }
+
     fun selectSession(sessionId: String) {
         _activeSessionId.value = sessionId
         app.todoStore.activeSessionId = sessionId
-        _messages.value = db.listMessages(sessionId)
+        val localMsgs = db.listMessages(sessionId)
+        _messages.value = localMsgs
+
+        val remoteId = remoteSessionIdFor(sessionId)
+        if (remoteId != null && localMsgs.isEmpty() && settings.value.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val url = settings.value.remoteGatewayUrl
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            viewModelScope.launch {
+                app.hermesSessionApi.loadMessages(url, token, remoteId).onSuccess { remoteMsgs ->
+                    if (remoteMsgs.isNotEmpty()) {
+                        val mapped = remoteMsgs.map { it.copy(sessionId = sessionId) }
+                        mapped.forEach { db.upsertMessage(it) }
+                        if (_activeSessionId.value == sessionId) {
+                            _messages.value = db.listMessages(sessionId)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun renameSession(sessionId: String, title: String) {
@@ -165,18 +188,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty()) return
         db.renameSession(sessionId, clean)
         _sessions.value = db.listSessions()
+        val remoteId = remoteSessionIdFor(sessionId)
+        if (remoteId != null && settings.value.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val url = settings.value.remoteGatewayUrl
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            viewModelScope.launch { app.hermesSessionApi.renameSession(url, token, remoteId, clean) }
+        }
         showToast("Sesi diganti nama menjadi '$clean'.")
     }
 
     fun forkActiveSession() {
         val sid = _activeSessionId.value ?: return
+        val remoteId = remoteSessionIdFor(sid)
         val forked = db.forkSession(sid, UUID.randomUUID().toString(), "") ?: return
         _sessions.value = db.listSessions()
         selectSession(forked.id)
+        if (remoteId != null && settings.value.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val url = settings.value.remoteGatewayUrl
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            viewModelScope.launch {
+                app.hermesSessionApi.forkSession(url, token, remoteId).onSuccess { remoteFork ->
+                    remoteSessionMap[forked.id] = remoteFork.id
+                }
+            }
+        }
         showToast("Sesi di-fork ke '${forked.title}'.")
     }
 
     fun deleteSession(sessionId: String) {
+        val remoteId = remoteSessionIdFor(sessionId)
+        remoteSessionMap.remove(sessionId)
         db.deleteSession(sessionId)
         app.todoStore.clear(sessionId)
         val remaining = db.listSessions()
@@ -184,6 +225,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_activeSessionId.value == sessionId) {
             if (remaining.isNotEmpty()) selectSession(remaining.first().id)
             else createNewSession()
+        }
+        if (remoteId != null && settings.value.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val url = settings.value.remoteGatewayUrl
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            viewModelScope.launch { app.hermesSessionApi.deleteSession(url, token, remoteId) }
         }
     }
 
@@ -451,24 +497,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val effectiveMaxSteps = if (isGoalMode) maxOf(settings.value.maxAgentSteps, 18) else settings.value.maxAgentSteps
                 val activePersona = allPersonas().firstOrNull { it.id == settings.value.activePersonaId }
-                val finalMsg = app.agentEngine.runTurn(
-                    sessionHistory = historyForEngine,
-                    assistantMessageId = assistantId,
-                    sessionId = sid,
-                    maxSteps = effectiveMaxSteps,
-                    temperature = settings.value.temperature,
-                    remoteGatewayMode = settings.value.agentMode == AgentMode.REMOTE_GATEWAY,
-                    activeTurnImages = images,
-                    personaHint = activePersona?.systemInstruction.orEmpty(),
-                    callbacks = AgentRunCallbacks(
-                        onStatus = { status -> _statusText.value = status },
-                        onAssistantUpdated = { updated ->
-                            _messages.value = _messages.value.map {
-                                if (it.id == assistantId) updated else it
-                            }
-                        }
+                val isRemote = settings.value.agentMode == AgentMode.REMOTE_GATEWAY
+                val remoteUrl = settings.value.remoteGatewayUrl
+                val remoteToken = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+                val useRealSessionApi = isRemote && app.hermesSessionApi.isSupported(remoteUrl, remoteToken)
+
+                val finalMsg = if (useRealSessionApi) {
+                    runRealHermesGatewayTurn(
+                        localSessionId = sid,
+                        assistantMessageId = assistantId,
+                        userPrompt = effectivePrompt,
+                        baseUrl = remoteUrl,
+                        token = remoteToken,
+                        model = settings.value.remoteGatewayModel,
+                        systemMessage = activePersona?.systemInstruction.orEmpty()
                     )
-                )
+                } else {
+                    app.agentEngine.runTurn(
+                        sessionHistory = historyForEngine,
+                        assistantMessageId = assistantId,
+                        sessionId = sid,
+                        maxSteps = effectiveMaxSteps,
+                        temperature = settings.value.temperature,
+                        remoteGatewayMode = isRemote,
+                        activeTurnImages = images,
+                        personaHint = activePersona?.systemInstruction.orEmpty(),
+                        callbacks = AgentRunCallbacks(
+                            onStatus = { status -> _statusText.value = status },
+                            onAssistantUpdated = { updated ->
+                                _messages.value = _messages.value.map {
+                                    if (it.id == assistantId) updated else it
+                                }
+                            }
+                        )
+                    )
+                }
                 db.upsertMessage(finalMsg)
                 db.listSessions().firstOrNull { it.id == sid }?.let {
                     db.upsertSession(it.copy(updatedAt = System.currentTimeMillis()))
@@ -514,6 +577,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 db.upsertMessage(errMsg)
                 _statusText.value = "Gagal"
             } finally {
+                activeRemoteRunId = null
+                pendingRemoteApproval = null
                 _isRunning.value = false
                 activeRunJob = null
                 if (settings.value.autoCompress &&
@@ -525,7 +590,187 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @Volatile
+    private var activeRemoteRunId: String? = null
+    @Volatile
+    private var pendingRemoteApproval: com.hermes.nativeagent.core.llm.HermesStreamEvent.ApprovalNeeded? = null
+    private val remoteSessionMap = mutableMapOf<String, String>()
+
+    private suspend fun runRealHermesGatewayTurn(
+        localSessionId: String,
+        assistantMessageId: String,
+        userPrompt: String,
+        baseUrl: String,
+        token: String,
+        model: String,
+        systemMessage: String
+    ): UiMessage {
+        _statusText.value = "Menghubungkan ke sesi Hermes..."
+        val remoteId = remoteSessionIdFor(localSessionId) ?: run {
+            val created = app.hermesSessionApi.createSession(
+                baseUrl = baseUrl,
+                token = token,
+                title = _sessions.value.firstOrNull { it.id == localSessionId }?.title,
+                model = model.takeIf { it.isNotBlank() && it != "hermes-agent" }
+            ).getOrThrow()
+            remoteSessionMap[localSessionId] = created.id
+            created.id
+        }
+
+        val contentBuf = StringBuilder()
+        val reasoningBuf = StringBuilder()
+        val traces = mutableListOf<com.hermes.nativeagent.data.model.ToolTrace>()
+        var modelUsed = model.ifBlank { "hermes-agent" }
+
+        fun publish(isStreaming: Boolean) {
+            val msg = UiMessage(
+                id = assistantMessageId,
+                sessionId = localSessionId,
+                role = MessageRole.ASSISTANT,
+                content = contentBuf.toString(),
+                reasoning = reasoningBuf.toString(),
+                toolTraces = traces.toList(),
+                modelUsed = modelUsed,
+                createdAt = System.currentTimeMillis(),
+                isStreaming = isStreaming
+            )
+            _messages.value = _messages.value.map { if (it.id == assistantMessageId) msg else it }
+        }
+
+        val streamRes = app.hermesSessionApi.streamChat(
+            baseUrl = baseUrl,
+            token = token,
+            sessionId = remoteId,
+            userMessage = userPrompt,
+            model = model,
+            systemMessage = systemMessage
+        ) { ev ->
+            when (ev) {
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.RunStarted -> {
+                    activeRemoteRunId = ev.runId
+                    _statusText.value = "Hermes bekerja..."
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.TextDelta -> {
+                    contentBuf.append(ev.delta)
+                    publish(isStreaming = true)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.Commentary -> {
+                    if (contentBuf.isNotEmpty()) contentBuf.append("\n\n")
+                    contentBuf.append(ev.text)
+                    publish(isStreaming = true)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.ThinkingDelta -> {
+                    reasoningBuf.append(ev.delta)
+                    publish(isStreaming = true)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.ToolStarted -> {
+                    _statusText.value = "Menjalankan ${ev.toolName}..."
+                    traces += com.hermes.nativeagent.data.model.ToolTrace(
+                        id = ev.callId,
+                        name = ev.toolName,
+                        argumentsJson = ev.argsJson,
+                        output = ev.preview,
+                        riskLevel = com.hermes.nativeagent.data.model.RiskLevel.MODERATE,
+                        status = com.hermes.nativeagent.data.model.ToolStatus.RUNNING
+                    )
+                    publish(isStreaming = true)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.ToolFinished -> {
+                    val idx = traces.indexOfLast {
+                        (ev.callId.isNotBlank() && it.id == ev.callId) || it.name == ev.toolName
+                    }
+                    if (idx >= 0) {
+                        traces[idx] = traces[idx].copy(
+                            output = ev.preview.ifBlank { traces[idx].output },
+                            status = if (ev.failed) com.hermes.nativeagent.data.model.ToolStatus.ERROR
+                            else com.hermes.nativeagent.data.model.ToolStatus.SUCCESS
+                        )
+                    }
+                    publish(isStreaming = true)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.ApprovalNeeded -> {
+                    pendingRemoteApproval = ev
+                    _statusText.value = "Menunggu izin..."
+                    val approved = app.approvalGate.requestApproval(
+                        toolName = "hermes_gateway",
+                        summary = ev.description.ifBlank { ev.command },
+                        argumentsJson = ev.command,
+                        riskLevel = com.hermes.nativeagent.data.model.RiskLevel.DANGEROUS,
+                        isRootOnly = false
+                    )
+                    val choice = if (approved) "once" else "deny"
+                    app.hermesSessionApi.resolveRunApproval(
+                        baseUrl = baseUrl,
+                        token = token,
+                        runId = ev.runId.ifBlank { activeRemoteRunId.orEmpty() },
+                        requestId = ev.requestId.ifBlank { null },
+                        choice = choice
+                    )
+                    pendingRemoteApproval = null
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.AssistantCompleted -> {
+                    if (ev.content.isNotBlank() && contentBuf.isEmpty()) contentBuf.append(ev.content)
+                    if (ev.model.isNotBlank()) modelUsed = ev.model
+                    publish(isStreaming = false)
+                }
+                is com.hermes.nativeagent.core.llm.HermesStreamEvent.RunTerminal -> {
+                    if (ev.status == "failed" && !ev.error.isNullOrBlank() && contentBuf.isEmpty()) {
+                        contentBuf.append("⚠️ ${ev.error}")
+                    }
+                }
+            }
+        }
+        streamRes.getOrThrow()
+        _statusText.value = "Siap"
+        val finalMsg = UiMessage(
+            id = assistantMessageId,
+            sessionId = localSessionId,
+            role = MessageRole.ASSISTANT,
+            content = contentBuf.toString().ifBlank { "_(Tidak ada balasan teks.)_" },
+            reasoning = reasoningBuf.toString(),
+            toolTraces = traces.toList(),
+            modelUsed = modelUsed,
+            createdAt = System.currentTimeMillis(),
+            isStreaming = false
+        )
+        _messages.value = _messages.value.map { if (it.id == assistantMessageId) finalMsg else it }
+        return finalMsg
+    }
+
+    fun syncRemoteSessions() {
+        if (settings.value.agentMode != AgentMode.REMOTE_GATEWAY) return
+        val url = settings.value.remoteGatewayUrl
+        val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+        viewModelScope.launch {
+            app.hermesSessionApi.listSessions(url, token).onSuccess { remotes ->
+                remotes.forEach { remote ->
+                    val existingLocal = remoteSessionMap.entries.firstOrNull { it.value == remote.id }?.key
+                    val localId = existingLocal ?: "hermes_${remote.id}".also {
+                        remoteSessionMap[it] = remote.id
+                    }
+                    db.upsertSession(
+                        ChatSession(
+                            id = localId,
+                            title = remote.title,
+                            createdAt = remote.lastActiveMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                            updatedAt = remote.lastActiveMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                            mode = AgentMode.REMOTE_GATEWAY
+                        )
+                    )
+                }
+                _sessions.value = db.listSessions()
+                showToast("Tersinkron ${remotes.size} sesi dari Hermes Gateway.")
+            }
+        }
+    }
+
     fun stopGeneration() {
+        val runId = activeRemoteRunId
+        if (!runId.isNullOrBlank() && settings.value.agentMode == AgentMode.REMOTE_GATEWAY) {
+            val url = settings.value.remoteGatewayUrl
+            val token = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
+            viewModelScope.launch { app.hermesSessionApi.stopRun(url, token, runId) }
+        }
         app.approvalGate.cancelPending()
         app.clarifyGate.cancelPending()
         activeRunJob?.cancel()
@@ -1009,7 +1254,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "2.1.0")
+            put("version", "3.0.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

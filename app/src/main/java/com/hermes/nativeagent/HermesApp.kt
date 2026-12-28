@@ -52,6 +52,8 @@ class HermesApp : Application() {
         private set
     lateinit var gatewayClient: com.hermes.nativeagent.core.llm.HermesGatewayClient
         private set
+    lateinit var hermesSessionApi: com.hermes.nativeagent.core.llm.HermesSessionApiClient
+        private set
     lateinit var processRegistry: com.hermes.nativeagent.core.tools.ProcessRegistry
         private set
     lateinit var providerRouter: ProviderRouter
@@ -93,6 +95,7 @@ class HermesApp : Application() {
         mcpClient = McpClient(httpClient)
         modelFetcher = com.hermes.nativeagent.core.llm.ModelFetcher(httpClient)
         gatewayClient = com.hermes.nativeagent.core.llm.HermesGatewayClient(httpClient)
+        hermesSessionApi = com.hermes.nativeagent.core.llm.HermesSessionApiClient(httpClient)
         updateChecker = com.hermes.nativeagent.core.update.UpdateChecker(httpClient)
 
         toolRegistry = ToolRegistry(

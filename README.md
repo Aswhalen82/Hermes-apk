@@ -23,6 +23,10 @@ Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Ma
   - **Skills Hub** — kelola `SKILL.md` lokal maupun pasang langsung dari URL raw GitHub.
   - 13 perintah slash (`/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`).
   - Markdown kaya (heading, blok kode, tabel, task checklist), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
+- **Antarmuka Hermes Portal & Protokol Sesi Asli (`v3.0.0`)**:
+  - **Palet Resmi Cosmic Navy** — kanvas `#0B0B24`, drawer `#0D0D1E`, komposer 3-baris `#171635` dengan garis aksen spektrum `#AA1515 -> #DDD61C`, aksen `#8585FF`, dan indikator live `#00F279`.
+  - **Sidebar Drawer Sesi Live** — navigasi geser menggantikan bottom bar klasik, lengkap dengan pencarian sesi, status engine (*Ubuntu • Live* / *Gateway* / *Lokal*), tombol sinkron, aksi fork/ganti nama/hapus, dan pintasan halaman workspace.
+  - **Sinkronisasi Gateway Native (`/api/sessions`)** — mendukung streaming SSE asli dari `NousResearch/hermes-agent` (`run.started`, `assistant.delta`, `assistant.commentary`, `tool.progress`, `tool.started`, `tool.completed`, `tool.failed`, `approval.request`, `assistant.completed`, `run.completed`), persetujuan aksi langsung (`/v1/runs/{id}/approval`), dan pembatalan run (`/v1/runs/{id}/stop`) dengan fallback otomatis ke `/v1/chat/completions`.
 - **Fitur Mobile Modern (`v2.1.0`)**:
   - **Mode Live Voice (hands-free)** — siklus otomatis dengar → jawab → baca suara (`TTS`) dengan perintah keluar suara (`"stop"` / `"berhenti"`).
   - **Notifikasi Aksi Langsung & Latar Belakang** — tombol **Setujui / Tolak** langsung dari notifikasi saat agen meminta izin alat di latar belakang, plus notifikasi saat balasan selesai.
