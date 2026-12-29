@@ -87,7 +87,9 @@ import com.hermes.nativeagent.ui.viewmodel.MainViewModel
 @Composable
 fun LinuxScreen(
     viewModel: MainViewModel,
-    onOpenChat: () -> Unit
+    onOpenChat: () -> Unit,
+    onOpenSidebar: (() -> Unit)? = null,
+    onOpenPalette: (() -> Unit)? = null
 ) {
     val state by viewModel.linuxState.collectAsState()
     val logs by viewModel.linuxLogs.collectAsState()
@@ -118,24 +120,14 @@ fun LinuxScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = {
-                    Column {
-                        Text(
-                            "Ubuntu Linux Runtime",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            "Jalankan NousResearch/hermes-agent asli di perangkat",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = ext.textMuted
-                        )
-                    }
-                },
+            com.hermes.nativeagent.ui.components.PortalPageHeader(
+                title = "Runtime Ubuntu",
+                subtitle = "NousResearch/hermes-agent asli (PRoot / chroot ARM64)",
+                onOpenSidebar = onOpenSidebar,
+                onOpenPalette = onOpenPalette,
                 actions = {
-                    IconButton(onClick = { viewModel.refreshLinuxStatus() }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan status")
+                    IconButton(onClick = { viewModel.refreshLinuxStatus() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan status", tint = ext.textMuted, modifier = Modifier.size(19.dp))
                     }
                 }
             )

@@ -98,6 +98,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _gatewayStatus = MutableStateFlow<String?>(null)
     val gatewayStatus: StateFlow<String?> = _gatewayStatus.asStateFlow()
 
+    // --- Hermes Desktop v4.0 state ---
+    val inboxEntries = app.inboxStore.entries
+
+    private val _promptQueue = MutableStateFlow<List<com.hermes.nativeagent.data.model.QueuedPrompt>>(emptyList())
+    val promptQueue: StateFlow<List<com.hermes.nativeagent.data.model.QueuedPrompt>> = _promptQueue.asStateFlow()
+
+    private val _runStartedAtMs = MutableStateFlow(0L)
+    val runStartedAtMs: StateFlow<Long> = _runStartedAtMs.asStateFlow()
+
+    private val _streamedCharsCount = MutableStateFlow(0)
+    val streamedCharsCount: StateFlow<Int> = _streamedCharsCount.asStateFlow()
+
+    private val _activeTurnIsLocalSteerable = MutableStateFlow(false)
+    val activeTurnIsLocalSteerable: StateFlow<Boolean> = _activeTurnIsLocalSteerable.asStateFlow()
+
+    private val pendingSteerBuffer = java.util.concurrent.ConcurrentLinkedQueue<String>()
+
+    private val _libraryItems = MutableStateFlow<List<com.hermes.nativeagent.data.model.LibraryItem>>(emptyList())
+    val libraryItems: StateFlow<List<com.hermes.nativeagent.data.model.LibraryItem>> = _libraryItems.asStateFlow()
+
+    private val _workspaceFiles = MutableStateFlow<List<java.io.File>>(emptyList())
+    val workspaceFiles: StateFlow<List<java.io.File>> = _workspaceFiles.asStateFlow()
+
+    private val _workspaceTermLogs = MutableStateFlow<List<String>>(emptyList())
+    val workspaceTermLogs: StateFlow<List<String>> = _workspaceTermLogs.asStateFlow()
+
     private var activeRunJob: Job? = null
 
     init {
@@ -119,6 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _skills.value = app.skillManager.listSkills()
         _mcpServers.value = db.listMcpServers()
         _cronJobs.value = db.listCronJobs()
+        app.inboxStore.reload()
+        refreshLibrary()
+        refreshWorkspaceFiles()
     }
 
     fun hasConfiguredBackend(): Boolean {
@@ -491,16 +520,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         _messages.value = _messages.value + placeholder
         _isRunning.value = true
+        _runStartedAtMs.value = System.currentTimeMillis()
+        _streamedCharsCount.value = 0
         _statusText.value = if (isGoalMode) "Merencanakan target..." else "Berpikir..."
 
         activeRunJob = viewModelScope.launch {
+            var completedNormally = false
             try {
                 val effectiveMaxSteps = if (isGoalMode) maxOf(settings.value.maxAgentSteps, 18) else settings.value.maxAgentSteps
-                val activePersona = allPersonas().firstOrNull { it.id == settings.value.activePersonaId }
+                val sessionAgentId = settings.value.sessionAgentMap[sid] ?: settings.value.activePersonaId
+                val activePersona = allPersonas().firstOrNull { it.id == sessionAgentId }
                 val isRemote = settings.value.agentMode == AgentMode.REMOTE_GATEWAY
                 val remoteUrl = settings.value.remoteGatewayUrl
                 val remoteToken = vault.getSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN)
                 val useRealSessionApi = isRemote && app.hermesSessionApi.isSupported(remoteUrl, remoteToken)
+                val effort = settings.value.reasoningEffort
+                _activeTurnIsLocalSteerable.value = !useRealSessionApi
 
                 val finalMsg = if (useRealSessionApi) {
                     runRealHermesGatewayTurn(
@@ -509,8 +544,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         userPrompt = effectivePrompt,
                         baseUrl = remoteUrl,
                         token = remoteToken,
-                        model = settings.value.remoteGatewayModel,
-                        systemMessage = activePersona?.systemInstruction.orEmpty()
+                        model = activePersona?.modelOverride?.takeIf { it.isNotBlank() } ?: settings.value.remoteGatewayModel,
+                        systemMessage = activePersona?.systemInstruction.orEmpty(),
+                        reasoningEffort = effort.wireValue
                     )
                 } else {
                     app.agentEngine.runTurn(
@@ -522,9 +558,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         remoteGatewayMode = isRemote,
                         activeTurnImages = images,
                         personaHint = activePersona?.systemInstruction.orEmpty(),
+                        reasoningEffort = effort,
+                        steerDrain = { drainSteerNotes() },
                         callbacks = AgentRunCallbacks(
                             onStatus = { status -> _statusText.value = status },
                             onAssistantUpdated = { updated ->
+                                _streamedCharsCount.value = updated.content.length + updated.reasoning.length
                                 _messages.value = _messages.value.map {
                                     if (it.id == assistantId) updated else it
                                 }
@@ -532,6 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
+                completedNormally = true
                 db.upsertMessage(finalMsg)
                 db.listSessions().firstOrNull { it.id == sid }?.let {
                     db.upsertSession(it.copy(updatedAt = System.currentTimeMillis()))
@@ -540,8 +580,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _memoryDocs.value = app.memoryManager.listDocuments()
                 _skills.value = app.skillManager.listSkills()
                 _cronJobs.value = db.listCronJobs()
+                refreshLibrary()
 
                 if (!app.isAppInForeground) {
+                    app.inboxStore.push(
+                        kind = com.hermes.nativeagent.data.model.InboxKind.REPLY,
+                        title = currentSession?.title ?: "Obrolan Hermes",
+                        body = finalMsg.content.take(240),
+                        sessionId = sid
+                    )
                     com.hermes.nativeagent.core.notify.HermesNotificationHelper.showReplyReadyNotification(
                         context = app,
                         sessionTitle = currentSession?.title ?: "Obrolan Hermes",
@@ -575,16 +622,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _messages.value = _messages.value.map { if (it.id == assistantId) errMsg else it }
                 db.upsertMessage(errMsg)
+                app.inboxStore.push(
+                    kind = com.hermes.nativeagent.data.model.InboxKind.ERROR,
+                    title = "Gagal di ${currentSession?.title ?: "Chat"}",
+                    body = e.message ?: "Terjadi kesalahan.",
+                    sessionId = sid
+                )
                 _statusText.value = "Gagal"
             } finally {
                 activeRemoteRunId = null
                 pendingRemoteApproval = null
+                _activeTurnIsLocalSteerable.value = false
+                pendingSteerBuffer.clear()
                 _isRunning.value = false
                 activeRunJob = null
                 if (settings.value.autoCompress &&
                     com.hermes.nativeagent.core.agent.ContextCompressor.shouldCompress(_messages.value)
                 ) {
                     compressActiveSession()
+                } else if (completedNormally) {
+                    dispatchNextQueuedIfAny(onSpeakReply)
                 }
             }
         }
@@ -603,7 +660,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         baseUrl: String,
         token: String,
         model: String,
-        systemMessage: String
+        systemMessage: String,
+        reasoningEffort: String? = null
     ): UiMessage {
         _statusText.value = "Menghubungkan ke sesi Hermes..."
         val remoteId = remoteSessionIdFor(localSessionId) ?: run {
@@ -623,6 +681,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         var modelUsed = model.ifBlank { "hermes-agent" }
 
         fun publish(isStreaming: Boolean) {
+            _streamedCharsCount.value = contentBuf.length + reasoningBuf.length
             val msg = UiMessage(
                 id = assistantMessageId,
                 sessionId = localSessionId,
@@ -643,7 +702,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sessionId = remoteId,
             userMessage = userPrompt,
             model = model,
-            systemMessage = systemMessage
+            systemMessage = systemMessage,
+            reasoningEffort = reasoningEffort
         ) { ev ->
             when (ev) {
                 is com.hermes.nativeagent.core.llm.HermesStreamEvent.RunStarted -> {
@@ -1254,7 +1314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "3.0.0")
+            put("version", "4.0.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))
@@ -1265,6 +1325,281 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             put("sessions", json.encodeToString(_sessions.value))
         }
         return payload.toString()
+    }
+
+    // --- Hermes Desktop v4.0 actions ---
+
+    fun workspacePathDisplay(): String = app.workspaceDir.name.ifBlank { "workspace" }
+
+    fun updateReasoningEffort(effort: com.hermes.nativeagent.data.model.ReasoningEffort) {
+        app.settingsRepository.update { it.copy(reasoningEffort = effort) }
+    }
+
+    fun updateBusySubmitMode(mode: com.hermes.nativeagent.data.model.BusySubmitMode) {
+        app.settingsRepository.update { it.copy(busySubmitMode = mode) }
+    }
+
+    fun updateSidebarDensity(density: com.hermes.nativeagent.data.model.SidebarDensity) {
+        app.settingsRepository.update { it.copy(sidebarDensity = density) }
+    }
+
+    fun updateShowStatusBar(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(showStatusBar = enabled) }
+    }
+
+    fun updateApprovalPolicyQuick(policy: ApprovalPolicy) {
+        app.settingsRepository.update { it.copy(approvalPolicy = policy) }
+        showToast("Izin alat: ${policy.label}")
+    }
+
+    fun togglePinSession(sessionId: String) {
+        app.settingsRepository.update { s ->
+            val next = s.pinnedSessionIds.toMutableSet()
+            val added = next.add(sessionId)
+            if (!added) next.remove(sessionId)
+            s.copy(pinnedSessionIds = next)
+        }
+    }
+
+    fun agentIdForSession(sessionId: String): String =
+        settings.value.sessionAgentMap[sessionId] ?: settings.value.defaultAgentId.ifBlank { "default" }
+
+    fun assignSessionAgent(sessionId: String, agentId: String) {
+        app.settingsRepository.update { s ->
+            s.copy(sessionAgentMap = s.sessionAgentMap + (sessionId to agentId))
+        }
+    }
+
+    fun createNewSessionForAgent(agentId: String, title: String = "Obrolan Baru"): ChatSession {
+        val created = createNewSession(title)
+        app.settingsRepository.update { s ->
+            s.copy(
+                activePersonaId = agentId,
+                sessionAgentMap = s.sessionAgentMap + (created.id to agentId)
+            )
+        }
+        return created
+    }
+
+    fun saveAgentProfile(profile: com.hermes.nativeagent.data.model.AgentPersona) {
+        val isBuiltIn = com.hermes.nativeagent.data.model.DefaultPersonas.all.any { it.id == profile.id }
+        val target = if (isBuiltIn) {
+            profile.copy(id = "custom_${UUID.randomUUID().toString().take(8)}")
+        } else profile
+        app.settingsRepository.update { s ->
+            val existing = s.customPersonas.filterNot { it.id == target.id }
+            s.copy(customPersonas = existing + target)
+        }
+        showToast("Agent '${target.name}' disimpan.")
+    }
+
+    fun duplicateAgentProfile(source: com.hermes.nativeagent.data.model.AgentPersona) {
+        val copy = source.copy(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = "${source.name} (Salinan)"
+        )
+        app.settingsRepository.update { s -> s.copy(customPersonas = s.customPersonas + copy) }
+        showToast("Agent diduplikasi ke '${copy.name}'.")
+    }
+
+    fun deleteAgentProfile(id: String) {
+        if (com.hermes.nativeagent.data.model.DefaultPersonas.all.any { it.id == id }) {
+            showToast("Agent bawaan tidak dapat dihapus; gunakan Sembunyikan.")
+            return
+        }
+        app.settingsRepository.update { s ->
+            s.copy(
+                customPersonas = s.customPersonas.filterNot { it.id == id },
+                hiddenAgentIds = s.hiddenAgentIds - id,
+                activePersonaId = if (s.activePersonaId == id) "default" else s.activePersonaId,
+                defaultAgentId = if (s.defaultAgentId == id) "default" else s.defaultAgentId
+            )
+        }
+        showToast("Agent dihapus.")
+    }
+
+    fun toggleHideAgent(id: String) {
+        app.settingsRepository.update { s ->
+            val next = s.hiddenAgentIds.toMutableSet()
+            if (!next.add(id)) next.remove(id)
+            s.copy(hiddenAgentIds = next)
+        }
+    }
+
+    fun setDefaultAgent(id: String) {
+        app.settingsRepository.update { it.copy(defaultAgentId = id, activePersonaId = id) }
+        val name = allPersonas().firstOrNull { it.id == id }?.name ?: "Hermes"
+        showToast("Agent default: $name")
+    }
+
+    // Queue / Steer / Interrupt engine
+    fun enqueuePrompt(
+        text: String,
+        images: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList()
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty() && images.isEmpty()) return
+        val item = com.hermes.nativeagent.data.model.QueuedPrompt(
+            id = UUID.randomUUID().toString(),
+            text = clean,
+            images = images
+        )
+        _promptQueue.value = _promptQueue.value + item
+        showToast("Pesan ditambahkan ke antrean (${_promptQueue.value.size}).")
+    }
+
+    fun removeQueuedPrompt(id: String) {
+        _promptQueue.value = _promptQueue.value.filterNot { it.id == id }
+    }
+
+    fun forceSendQueuedPrompt(id: String, onSpeakReply: ((String) -> Unit)? = null) {
+        val item = _promptQueue.value.firstOrNull { it.id == id } ?: return
+        _promptQueue.value = _promptQueue.value.filterNot { it.id == id }
+        interruptAndSend(item.text, item.images, onSpeakReply)
+    }
+
+    fun submitSteer(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        pendingSteerBuffer.offer(clean)
+        val sid = _activeSessionId.value
+        if (sid != null) {
+            val steerMsg = UiMessage(
+                id = UUID.randomUUID().toString(),
+                sessionId = sid,
+                role = MessageRole.USER,
+                content = "↪ Steer: $clean",
+                createdAt = System.currentTimeMillis()
+            )
+            db.upsertMessage(steerMsg)
+            _messages.value = _messages.value + steerMsg
+        }
+        showToast("Arahan baru disisipkan ke langkah berikutnya.")
+    }
+
+    fun interruptAndSend(
+        text: String,
+        images: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList(),
+        onSpeakReply: ((String) -> Unit)? = null
+    ) {
+        val previousJob = activeRunJob
+        stopGeneration()
+        viewModelScope.launch {
+            previousJob?.join()
+            sendMessage(text, images = images, onSpeakReply = onSpeakReply)
+        }
+    }
+
+    private fun drainSteerNotes(): List<String> {
+        val out = mutableListOf<String>()
+        while (true) {
+            val item = pendingSteerBuffer.poll() ?: break
+            out += item
+        }
+        return out
+    }
+
+    private fun dispatchNextQueuedIfAny(onSpeakReply: ((String) -> Unit)?) {
+        val next = _promptQueue.value.firstOrNull() ?: return
+        _promptQueue.value = _promptQueue.value.drop(1)
+        viewModelScope.launch {
+            sendMessage(next.text, images = next.images, onSpeakReply = onSpeakReply)
+        }
+    }
+
+    // Inbox
+    fun markInboxRead(id: String) = app.inboxStore.markRead(id)
+    fun markAllInboxRead() = app.inboxStore.markAllRead()
+    fun deleteInboxEntry(id: String) = app.inboxStore.delete(id)
+    fun clearInbox() = app.inboxStore.clearAll()
+
+    // Library & Search
+    fun refreshLibrary() {
+        val titles = _sessions.value.associate { it.id to it.title }
+        val msgs = runCatching { db.listAllMessages(350) }.getOrDefault(emptyList())
+        val fromChat = com.hermes.nativeagent.core.desktop.LibraryExtractor.extractFromMessages(msgs, titles)
+        val fromWs = com.hermes.nativeagent.core.desktop.LibraryExtractor.extractFromWorkspace(app.workspaceDir)
+        _libraryItems.value = (fromChat + fromWs).sortedByDescending { it.createdAt }
+    }
+
+    fun searchAllMessages(query: String, limit: Int = 12): List<Pair<String, UiMessage>> =
+        runCatching { db.searchMessages(query, limit) }.getOrDefault(emptyList())
+
+    // Right Workspace Pane: Files + Terminal
+    fun refreshWorkspaceFiles() {
+        val dir = app.workspaceDir
+        if (!dir.exists()) {
+            _workspaceFiles.value = emptyList()
+            return
+        }
+        _workspaceFiles.value = dir.walkTopDown()
+            .maxDepth(4)
+            .filter { it.isFile && !it.name.startsWith(".") }
+            .sortedByDescending { it.lastModified() }
+            .take(80)
+            .toList()
+    }
+
+    fun relativeWorkspacePath(file: java.io.File): String =
+        runCatching { file.relativeTo(app.workspaceDir).path }.getOrDefault(file.name)
+
+    fun readWorkspaceFile(file: java.io.File): String =
+        runCatching {
+            if (file.length() > 160_000L) "[File terlalu besar: ${file.length()} bytes]"
+            else file.readText(Charsets.UTF_8)
+        }.getOrDefault("[Gagal membaca file]")
+
+    fun writeWorkspaceFile(relativePath: String, content: String): Boolean {
+        val clean = relativePath.trim().removePrefix("/")
+        if (clean.isEmpty() || clean.contains("..")) return false
+        return runCatching {
+            val target = java.io.File(app.workspaceDir, clean)
+            target.parentFile?.mkdirs()
+            target.writeText(content, Charsets.UTF_8)
+            refreshWorkspaceFiles()
+            refreshLibrary()
+            showToast("File '$clean' disimpan.")
+            true
+        }.getOrDefault(false)
+    }
+
+    fun deleteWorkspaceFile(file: java.io.File) {
+        runCatching {
+            if (file.canonicalPath.startsWith(app.workspaceDir.canonicalPath)) {
+                file.delete()
+                refreshWorkspaceFiles()
+                refreshLibrary()
+                showToast("File '${file.name}' dihapus.")
+            }
+        }
+    }
+
+    fun runWorkspaceTerminalCommand(cmd: String) {
+        val clean = cmd.trim()
+        if (clean.isEmpty()) return
+        if (linuxState.value.hermesInstalled) {
+            _workspaceTermLogs.value = (_workspaceTermLogs.value + "$ [ubuntu] $clean").takeLast(80)
+            runLinuxShellCommand(clean)
+            return
+        }
+        _workspaceTermLogs.value = (_workspaceTermLogs.value + "$ $clean").takeLast(80)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val out = runCatching {
+                val proc = ProcessBuilder("/system/bin/sh", "-c", clean)
+                    .directory(app.workspaceDir)
+                    .redirectErrorStream(true)
+                    .start()
+                val text = proc.inputStream.bufferedReader().readText().trimEnd().take(4000)
+                val code = proc.waitFor()
+                if (text.isBlank()) "[exit $code]" else "$text\n[exit $code]"
+            }.getOrElse { "Error: ${it.message}" }
+            _workspaceTermLogs.value = (_workspaceTermLogs.value + out.lines()).takeLast(120)
+            refreshWorkspaceFiles()
+        }
+    }
+
+    fun clearWorkspaceTerminal() {
+        _workspaceTermLogs.value = emptyList()
     }
 
     fun showToast(msg: String) {

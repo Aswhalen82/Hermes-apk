@@ -224,6 +224,7 @@ class HermesSessionApiClient(private val httpClient: OkHttpClient) {
         userMessage: String,
         model: String? = null,
         systemMessage: String? = null,
+        reasoningEffort: String? = null,
         onEvent: suspend (HermesStreamEvent) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -232,6 +233,7 @@ class HermesSessionApiClient(private val httpClient: OkHttpClient) {
                 put("message", userMessage)
                 if (!model.isNullOrBlank() && model != "hermes-agent") put("model", model)
                 if (!systemMessage.isNullOrBlank()) put("system_message", systemMessage)
+                if (!reasoningEffort.isNullOrBlank()) put("reasoning_effort", reasoningEffort)
             }.toString()
 
             val streamClient = httpClient.newBuilder()

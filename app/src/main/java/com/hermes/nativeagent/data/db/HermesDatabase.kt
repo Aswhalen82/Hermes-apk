@@ -171,6 +171,36 @@ class HermesDatabase(context: Context) :
         return result
     }
 
+    fun listAllMessages(limit: Int = 350): List<UiMessage> {
+        val result = mutableListOf<UiMessage>()
+        readableDatabase.rawQuery(
+            """
+            SELECT id, session_id, role, content, reasoning, tool_traces_json, model_used, created_at
+            FROM messages ORDER BY created_at DESC LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val traces = runCatching {
+                    json.decodeFromString<List<ToolTrace>>(c.getString(5))
+                }.getOrDefault(emptyList())
+                result += UiMessage(
+                    id = c.getString(0),
+                    sessionId = c.getString(1),
+                    role = runCatching { MessageRole.valueOf(c.getString(2)) }
+                        .getOrDefault(MessageRole.ASSISTANT),
+                    content = c.getString(3),
+                    reasoning = c.getString(4),
+                    toolTraces = traces,
+                    modelUsed = c.getString(6),
+                    createdAt = c.getLong(7),
+                    isStreaming = false
+                )
+            }
+        }
+        return result
+    }
+
     fun upsertMessage(msg: UiMessage) {
         val cv = ContentValues().apply {
             put("id", msg.id)

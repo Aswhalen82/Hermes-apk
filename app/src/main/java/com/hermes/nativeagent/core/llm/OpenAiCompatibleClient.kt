@@ -103,11 +103,12 @@ class OpenAiCompatibleClient(
         }
     }
 
-    private fun buildPayload(request: LlmRequest): JsonObject = buildJsonObject {
+    internal fun buildPayload(request: LlmRequest): JsonObject = buildJsonObject {
         put("model", model)
         put("stream", true)
         put("temperature", request.temperature)
         put("max_tokens", request.maxTokens)
+        request.reasoningEffort.wireValue?.let { put("reasoning_effort", it) }
 
         put("messages", buildJsonArray {
             request.messages.forEach { msg ->

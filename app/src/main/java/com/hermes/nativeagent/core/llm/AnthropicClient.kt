@@ -100,16 +100,25 @@ class AnthropicClient(
         }
     }
 
-    private fun buildPayload(request: LlmRequest): JsonObject {
+    internal fun buildPayload(request: LlmRequest): JsonObject {
         val systemText = request.messages
             .filter { it.role == "system" }
             .joinToString("\n\n") { it.content }
+        val thinkingBudget = request.reasoningEffort.anthropicBudgetTokens
+        val effectiveMaxTokens = if (thinkingBudget != null) maxOf(request.maxTokens, thinkingBudget + 2048) else request.maxTokens
 
         return buildJsonObject {
             put("model", model)
             put("stream", true)
-            put("max_tokens", request.maxTokens)
-            put("temperature", request.temperature)
+            put("max_tokens", effectiveMaxTokens)
+            if (thinkingBudget != null) {
+                put("thinking", buildJsonObject {
+                    put("type", "enabled")
+                    put("budget_tokens", thinkingBudget)
+                })
+            } else {
+                put("temperature", request.temperature)
+            }
             if (systemText.isNotBlank()) {
                 put("system", systemText)
             }

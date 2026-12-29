@@ -249,7 +249,10 @@ data class AgentPersona(
     val id: String,
     val name: String,
     val subtitle: String,
-    val systemInstruction: String
+    val systemInstruction: String,
+    val accentHex: Long = 0xFF8585FF,
+    val modelOverride: String = "",
+    val approvalOverride: ApprovalPolicy? = null
 )
 
 object DefaultPersonas {
@@ -258,19 +261,22 @@ object DefaultPersonas {
             id = "default",
             name = "Hermes",
             subtitle = "Asisten otonom seimbang",
-            systemInstruction = ""
+            systemInstruction = "",
+            accentHex = 0xFF8585FF
         ),
         AgentPersona(
             id = "coder",
             name = "Coder Linux",
             subtitle = "Fokus kode, shell & debugging",
-            systemInstruction = "Fokus sebagai senior software engineer & sysadmin Linux. Berikan jawaban ringkas, kode lengkap siap pakai, dan verifikasi setiap perubahan."
+            systemInstruction = "Fokus sebagai senior software engineer & sysadmin Linux. Berikan jawaban ringkas, kode lengkap siap pakai, dan verifikasi setiap perubahan.",
+            accentHex = 0xFF00F279
         ),
         AgentPersona(
             id = "research",
             name = "Riset Cepat",
             subtitle = "Ringkasan padat & terstruktur",
-            systemInstruction = "Fokus sebagai analis riset. Sajikan temuan inti dalam poin/tabel rapi, pisahkan fakta vs asumsi, dan hindari basa-basi."
+            systemInstruction = "Fokus sebagai analis riset. Sajikan temuan inti dalam poin/tabel rapi, pisahkan fakta vs asumsi, dan hindari basa-basi.",
+            accentHex = 0xFFF2C230
         )
     )
 }
@@ -303,5 +309,14 @@ data class AppSettings(
     val starredModels: Set<String> = emptySet(),
     val recentModels: List<String> = emptyList(),
     val activePersonaId: String = "default",
-    val customPersonas: List<AgentPersona> = emptyList()
+    val customPersonas: List<AgentPersona> = emptyList(),
+    // Hermes Desktop Edition (v4.0.0)
+    val reasoningEffort: ReasoningEffort = ReasoningEffort.OFF,
+    val busySubmitMode: BusySubmitMode = BusySubmitMode.QUEUE,
+    val sidebarDensity: SidebarDensity = SidebarDensity.CARDS,
+    val showStatusBar: Boolean = true,
+    val pinnedSessionIds: Set<String> = emptySet(),
+    val sessionAgentMap: Map<String, String> = emptyMap(),
+    val hiddenAgentIds: Set<String> = emptySet(),
+    val defaultAgentId: String = "default"
 )

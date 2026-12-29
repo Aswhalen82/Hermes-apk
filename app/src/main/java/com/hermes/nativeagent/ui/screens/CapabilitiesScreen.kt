@@ -69,7 +69,11 @@ import com.hermes.nativeagent.ui.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CapabilitiesScreen(viewModel: MainViewModel) {
+fun CapabilitiesScreen(
+    viewModel: MainViewModel,
+    onOpenSidebar: (() -> Unit)? = null,
+    onOpenPalette: (() -> Unit)? = null
+) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Memori", "Skill", "Tool & MCP")
     var showAddSkill by remember { mutableStateOf(false) }
@@ -80,15 +84,12 @@ fun CapabilitiesScreen(viewModel: MainViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                    title = {
-                        Column {
-                            Text("Kapabilitas", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
-                            Text("Memori, skill reusable, tool & server MCP", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = ext.textMuted)
-                        }
-                    }
+            Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+                com.hermes.nativeagent.ui.components.PortalPageHeader(
+                    title = "Capabilities",
+                    subtitle = "Memori, skill reusable, tool & server MCP",
+                    onOpenSidebar = onOpenSidebar,
+                    onOpenPalette = onOpenPalette
                 )
                 // Pill-style segmented tab bar
                 Surface(

@@ -81,7 +81,11 @@ import com.hermes.nativeagent.ui.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: MainViewModel) {
+fun SettingsScreen(
+    viewModel: MainViewModel,
+    onOpenSidebar: (() -> Unit)? = null,
+    onOpenPalette: (() -> Unit)? = null
+) {
     val settings by viewModel.settings.collectAsState()
     val providers by viewModel.providers.collectAsState()
     val testStatus by viewModel.testingStatus.collectAsState()
@@ -108,14 +112,11 @@ fun SettingsScreen(viewModel: MainViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = {
-                    Column {
-                        Text("Setelan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
-                        Text("Provider, model, keamanan & tampilan", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = ext.textMuted)
-                    }
-                }
+            com.hermes.nativeagent.ui.components.PortalPageHeader(
+                title = "Settings",
+                subtitle = "Provider, model, desktop workspace, keamanan & tampilan",
+                onOpenSidebar = onOpenSidebar,
+                onOpenPalette = onOpenPalette
             )
         }
     ) { padding ->
@@ -636,6 +637,64 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
             }
 
+            // Desktop Workspace (v4.0.0)
+            item {
+                SectionCard("Desktop Workspace") {
+                    Text("Kerapatan Sidebar (Sidebar view)", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.hermes.nativeagent.data.model.SidebarDensity.entries.forEach { density ->
+                            FilterChip(
+                                selected = settings.sidebarDensity == density,
+                                onClick = { viewModel.updateSidebarDensity(density) },
+                                label = { Text(density.label, fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Mode Kirim Saat Agen Sibuk", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.hermes.nativeagent.data.model.BusySubmitMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.busySubmitMode == mode,
+                                onClick = { viewModel.updateBusySubmitMode(mode) },
+                                label = { Text(mode.shortLabel, fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = settings.busySubmitMode.description,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = ext.textDim
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Default Reasoning Effort", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.hermes.nativeagent.data.model.ReasoningEffort.entries.forEach { eff ->
+                            FilterChip(
+                                selected = settings.reasoningEffort == eff,
+                                onClick = { viewModel.updateReasoningEffort(eff) },
+                                label = { Text(eff.shortLabel, fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Tampilkan Status Bar", style = MaterialTheme.typography.bodyMedium)
+                            Text("Timer live, tok/s, meter konteks & mode izin di bawah chat", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), color = ext.textMuted)
+                        }
+                        Switch(checked = settings.showStatusBar, onCheckedChange = { viewModel.updateShowStatusBar(it) })
+                    }
+                }
+            }
+
             // Backup & Info
             item {
                 SectionCard("Ekspor & Info") {
@@ -718,7 +777,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v3.0.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v4.0.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )

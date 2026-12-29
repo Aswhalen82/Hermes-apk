@@ -57,7 +57,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CronScreen(viewModel: MainViewModel) {
+fun CronScreen(
+    viewModel: MainViewModel,
+    onOpenSidebar: (() -> Unit)? = null,
+    onOpenPalette: (() -> Unit)? = null
+) {
     val jobs by viewModel.cronJobs.collectAsState()
     val ext = HermesTokens.colors
     var showCreate by remember { mutableStateOf(false) }
@@ -65,14 +69,11 @@ fun CronScreen(viewModel: MainViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = {
-                    Column {
-                        Text("Tugas Terjadwal", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
-                        Text("Otomatisasi berkala via WorkManager", style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), color = ext.textMuted)
-                    }
-                }
+            com.hermes.nativeagent.ui.components.PortalPageHeader(
+                title = "Routines",
+                subtitle = "Jadwal otomatis berkala via WorkManager • hasil masuk Inbox",
+                onOpenSidebar = onOpenSidebar,
+                onOpenPalette = onOpenPalette
             )
         },
         floatingActionButton = {

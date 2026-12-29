@@ -40,7 +40,9 @@ data class LlmRequest(
     val messages: List<LlmMessage>,
     val tools: List<LlmToolDefinition> = emptyList(),
     val temperature: Double = 0.3,
-    val maxTokens: Int = 4096
+    val maxTokens: Int = 4096,
+    val reasoningEffort: com.hermes.nativeagent.data.model.ReasoningEffort =
+        com.hermes.nativeagent.data.model.ReasoningEffort.OFF
 )
 
 class LlmApiException(

@@ -70,6 +70,8 @@ class HermesApp : Application() {
         private set
     lateinit var updateChecker: com.hermes.nativeagent.core.update.UpdateChecker
         private set
+    lateinit var inboxStore: com.hermes.nativeagent.core.desktop.InboxStore
+        private set
 
     @Volatile
     var isAppInForeground: Boolean = true
@@ -90,6 +92,7 @@ class HermesApp : Application() {
         clarifyGate = com.hermes.nativeagent.core.tools.ClarifyGate()
         todoStore = com.hermes.nativeagent.core.tools.TodoStore()
         processRegistry = com.hermes.nativeagent.core.tools.ProcessRegistry()
+        inboxStore = com.hermes.nativeagent.core.desktop.InboxStore(database)
 
         val httpClient = ProviderRouter.defaultHttpClient()
         mcpClient = McpClient(httpClient)
@@ -157,6 +160,12 @@ class HermesApp : Application() {
         approvalGate = ApprovalGate(
             policySupplier = { settingsRepository.current.approvalPolicy },
             onApprovalRequested = { req ->
+                inboxStore.push(
+                    kind = com.hermes.nativeagent.data.model.InboxKind.APPROVAL,
+                    title = "Izin diperlukan: ${req.toolName}",
+                    body = req.summary.ifBlank { req.argumentsJson.take(180) },
+                    sessionId = todoStore.activeSessionId
+                )
                 if (!isAppInForeground) {
                     com.hermes.nativeagent.core.notify.HermesNotificationHelper.showApprovalNotification(this, req)
                 }

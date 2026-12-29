@@ -48,6 +48,10 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
@@ -121,7 +125,10 @@ fun ChatScreen(
     onLiveVoiceTriggerConsumed: () -> Unit = {},
     onOpenSessions: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenLinux: (() -> Unit)? = null
+    onOpenLinux: (() -> Unit)? = null,
+    onOpenPalette: () -> Unit = {},
+    onOpenWorkspace: (com.hermes.nativeagent.data.model.WorkspacePaneTab?) -> Unit = {},
+    workspacePaneOpen: Boolean = false
 ) {
     val messages by viewModel.messages.collectAsState()
     val providers by viewModel.providers.collectAsState()
@@ -133,6 +140,10 @@ fun ChatScreen(
     val pendingApproval by viewModel.pendingApproval.collectAsState()
     val pendingClarify by viewModel.pendingClarify.collectAsState()
     val todosBySession by viewModel.todosBySession.collectAsState()
+    val promptQueue by viewModel.promptQueue.collectAsState()
+    val runStartedAtMs by viewModel.runStartedAtMs.collectAsState()
+    val streamedCharsCount by viewModel.streamedCharsCount.collectAsState()
+    val isLocalSteerable by viewModel.activeTurnIsLocalSteerable.collectAsState()
     val isListening by voiceController.isListening.collectAsState()
     val isSpeaking by voiceController.isSpeaking.collectAsState()
 
@@ -145,7 +156,19 @@ fun ChatScreen(
     var showQuickSwitch by remember { mutableStateOf(false) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var liveVoiceActive by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableStateOf(0L) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(isRunning, runStartedAtMs) {
+        if (isRunning && runStartedAtMs > 0L) {
+            while (true) {
+                elapsedSec = ((System.currentTimeMillis() - runStartedAtMs) / 1000L).coerceAtLeast(0L)
+                kotlinx.coroutines.delay(500L)
+            }
+        } else {
+            elapsedSec = 0L
+        }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -265,6 +288,40 @@ fun ChatScreen(
     fun dispatchInput(raw: String, imgs: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList()) {
         val text = raw.trim()
         if (text.isEmpty() && imgs.isEmpty()) return
+        if (text.equals("/palette", ignoreCase = true)) {
+            onOpenPalette()
+            return
+        }
+        if (text.equals("/files", ignoreCase = true)) {
+            onOpenWorkspace(com.hermes.nativeagent.data.model.WorkspacePaneTab.FILES)
+            return
+        }
+        if (text.equals("/terminal", ignoreCase = true)) {
+            onOpenWorkspace(com.hermes.nativeagent.data.model.WorkspacePaneTab.TERMINAL)
+            return
+        }
+
+        if (isRunning) {
+            val route = com.hermes.nativeagent.core.desktop.BusySubmitResolver.derive(
+                com.hermes.nativeagent.core.desktop.BusySubmitInputs(
+                    busy = true,
+                    hasPayload = true,
+                    mode = settings.busySubmitMode,
+                    attachmentCount = imgs.size,
+                    blockingPrompt = pendingApproval != null || pendingClarify != null,
+                    canSteerCurrentEngine = isLocalSteerable,
+                    isSlashCommand = text.startsWith("/")
+                )
+            )
+            when (route.action) {
+                com.hermes.nativeagent.core.desktop.ComposerBusyAction.STEER -> viewModel.submitSteer(text)
+                com.hermes.nativeagent.core.desktop.ComposerBusyAction.INTERRUPT -> viewModel.interruptAndSend(text, imgs) { voiceController.speak(it) }
+                com.hermes.nativeagent.core.desktop.ComposerBusyAction.QUEUE -> viewModel.enqueuePrompt(text, imgs)
+                com.hermes.nativeagent.core.desktop.ComposerBusyAction.STOP -> viewModel.stopGeneration()
+            }
+            return
+        }
+
         val handled = if (imgs.isEmpty()) {
             viewModel.handleLocalSlashCommand(
                 rawText = text,
@@ -278,13 +335,17 @@ fun ChatScreen(
         }
     }
 
+    val diffCount = remember(messages) {
+        messages.sumOf { msg -> msg.toolTraces.count { !it.diffPreview.isNullOrBlank() } }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // Hermes top bar with live model switcher & token meter
+        // Hermes Desktop top bar with Agent/Model switcher, Workspace pane & Command Palette
         Surface(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth()
@@ -293,12 +354,12 @@ fun ChatScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(onClick = onOpenSessions) {
-                        Icon(Icons.Rounded.Menu, contentDescription = "Sesi obrolan")
+                    IconButton(onClick = onOpenSessions, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Menu, contentDescription = "Sidebar & Sesi")
                     }
 
                     Surface(
@@ -307,15 +368,15 @@ fun ChatScreen(
                         border = BorderStroke(1.dp, if (backendReady) ext.borderStrong else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .padding(horizontal = 6.dp)
+                            .padding(horizontal = 4.dp)
                             .clickable {
                                 if (backendReady) showQuickSwitch = true else onOpenSettings()
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (isRunning) {
                                 PulsingDot(MaterialTheme.colorScheme.primary, 7.dp)
@@ -331,65 +392,77 @@ fun ChatScreen(
                                 text = activeModelId.substringAfterLast('/'),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.5.sp
+                                    fontSize = 12.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 160.dp)
+                                modifier = Modifier.widthIn(max = 135.dp)
                             )
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = "Ganti model",
                                 tint = ext.textMuted,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (messages.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = ext.cardSubtle,
-                                border = BorderStroke(1.dp, ext.border),
-                                modifier = Modifier
-                                    .clickable { showInsightsSheet = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Compress, null, tint = ext.textMuted, modifier = Modifier.size(12.dp))
-                                    Text(
-                                        text = ContextCompressor.formatTokenCount(estTokens),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = ext.textMuted
+                        IconButton(onClick = onOpenPalette, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Rounded.Search,
+                                contentDescription = "Command Palette",
+                                tint = ext.textMuted,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onOpenWorkspace(null) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box {
+                                Icon(
+                                    Icons.Rounded.Terminal,
+                                    contentDescription = "Workspace Pane",
+                                    tint = if (workspacePaneOpen) MaterialTheme.colorScheme.primary else ext.textMuted,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                if (diffCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(ext.warning)
                                     )
                                 }
                             }
                         }
-                        IconButton(onClick = {
-                            if (liveVoiceActive) {
-                                liveVoiceActive = false
-                                voiceController.stopListening()
-                                voiceController.stopSpeaking()
-                            } else {
-                                liveVoiceActive = true
-                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                                    PackageManager.PERMISSION_GRANTED
-                                if (granted) startLiveVoiceLoop() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }) {
+                        IconButton(
+                            onClick = {
+                                if (liveVoiceActive) {
+                                    liveVoiceActive = false
+                                    voiceController.stopListening()
+                                    voiceController.stopSpeaking()
+                                } else {
+                                    liveVoiceActive = true
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                        PackageManager.PERMISSION_GRANTED
+                                    if (granted) startLiveVoiceLoop() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
                             Icon(
                                 imageVector = if (liveVoiceActive) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                                 contentDescription = if (liveVoiceActive) "Hentikan Live Voice" else "Mode Live Voice",
-                                tint = if (liveVoiceActive) ext.danger else MaterialTheme.colorScheme.primary
+                                tint = if (liveVoiceActive) ext.danger else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        IconButton(onClick = { viewModel.createNewSession() }) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru")
+                        IconButton(onClick = { viewModel.createNewSession() }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -634,12 +707,60 @@ fun ChatScreen(
             }
         }
 
+        // Queue Panel (Hermes Desktop `queue-panel.tsx`): visible whenever messages wait while agent works
+        AnimatedVisibility(visible = promptQueue.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = ext.cardSubtle,
+                border = BorderStroke(0.8.dp, ext.borderStrong),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "ANTREAN (${promptQueue.size})",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    promptQueue.forEach { qItem ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = qItem.text.ifBlank { "📎 ${qItem.images.size} gambar" },
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = ext.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { viewModel.forceSendQueuedPrompt(qItem.id) { voiceController.speak(it) } },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, "Kirim paksa", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            }
+                            IconButton(
+                                onClick = { viewModel.removeQueuedPrompt(qItem.id) },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, "Hapus antrean", tint = ext.textDim, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Official Hermes Portal composer (#171635 card, 12dp top corners, 2dp spectrum bottom edge)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
@@ -647,20 +768,25 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Row 1: active Persona & Model micro-header inside composer
+                    // Row 1: Agent/Model + Reasoning Effort + Approval + Busy Mode pills
+                    val currentEffort = settings.reasoningEffort
+                    val currentBusyMode = settings.busySubmitMode
+                    val currentApproval = settings.approvalPolicy
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                            .padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.clickable {
-                                if (backendReady) showQuickSwitch = true else onOpenSettings()
-                            }
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clickable {
+                                    if (backendReady) showQuickSwitch = true else onOpenSettings()
+                                }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -670,23 +796,59 @@ fun ChatScreen(
                             )
                             Text(
                                 text = "${viewModel.allPersonas().firstOrNull { it.id == settings.activePersonaId }?.name ?: "Hermes"} • ${activeModelId.substringAfterLast('/')}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = ext.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 220.dp)
+                                modifier = Modifier.widthIn(max = 130.dp)
                             )
                             Icon(
                                 Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = ext.textDim,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
-                        Text(
-                            text = if (settings.agentMode == AgentMode.REMOTE_GATEWAY) "GATEWAY" else "LOKAL",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
-                            color = if (settings.agentMode == AgentMode.REMOTE_GATEWAY) ext.success else ext.textDim
+                        Spacer(Modifier.weight(1f))
+                        com.hermes.nativeagent.ui.components.PortalChipControl(
+                            label = currentEffort.shortLabel,
+                            icon = Icons.Rounded.Psychology,
+                            active = currentEffort != com.hermes.nativeagent.data.model.ReasoningEffort.OFF,
+                            onClick = {
+                                val list = com.hermes.nativeagent.data.model.ReasoningEffort.entries
+                                val next = list[(currentEffort.ordinal + 1) % list.size]
+                                viewModel.updateReasoningEffort(next)
+                                viewModel.showToast("Reasoning effort: ${next.label}")
+                            }
+                        )
+                        com.hermes.nativeagent.ui.components.PortalChipControl(
+                            label = when (currentApproval) {
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.ASK_ALL -> "Manual"
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.AUTO_SAFE -> "Smart"
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.FULL_AUTO -> "Auto"
+                            },
+                            icon = Icons.Rounded.Security,
+                            accent = when (currentApproval) {
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.ASK_ALL -> ext.warning
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.AUTO_SAFE -> MaterialTheme.colorScheme.primary
+                                com.hermes.nativeagent.data.model.ApprovalPolicy.FULL_AUTO -> ext.danger
+                            },
+                            active = true,
+                            onClick = {
+                                val list = com.hermes.nativeagent.data.model.ApprovalPolicy.entries
+                                val next = list[(currentApproval.ordinal + 1) % list.size]
+                                viewModel.updateApprovalPolicyQuick(next)
+                            }
+                        )
+                        com.hermes.nativeagent.ui.components.PortalChipControl(
+                            label = currentBusyMode.shortLabel,
+                            active = isRunning,
+                            onClick = {
+                                val list = com.hermes.nativeagent.data.model.BusySubmitMode.entries
+                                val next = list[(currentBusyMode.ordinal + 1) % list.size]
+                                viewModel.updateBusySubmitMode(next)
+                                viewModel.showToast("Saat sibuk: ${next.label}")
+                            }
                         )
                     }
 
@@ -696,9 +858,13 @@ fun ChatScreen(
                         onValueChange = { input = it },
                         placeholder = {
                             Text(
-                                if (isListening) "Mendengarkan..." else "Tanya Hermes atau ketik / untuk perintah...",
+                                when {
+                                    isListening -> "Mendengarkan..."
+                                    isRunning -> "Ketik untuk ${currentBusyMode.shortLabel} saat Hermes bekerja..."
+                                    else -> "Tanya Hermes atau ketik / untuk perintah..."
+                                },
                                 color = ext.textDim,
-                                fontSize = 14.5.sp
+                                fontSize = 14.sp
                             )
                         },
                         maxLines = 5,
@@ -711,7 +877,7 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Row 3: 36dp squircle controls (10dp radius) + high-contrast circular CTA
+                    // Row 3: 36dp squircle controls (10dp radius) + BusySubmitResolver circular CTA
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -732,6 +898,13 @@ fun ChatScreen(
                                 tint = if (showSlashMenu) MaterialTheme.colorScheme.primary else ext.textMuted
                             ) {
                                 input = if (input.startsWith("/")) "" else "/"
+                            }
+                            ComposerSquircleButton(
+                                icon = Icons.Rounded.Terminal,
+                                contentDesc = "Workspace Pane",
+                                tint = if (workspacePaneOpen) MaterialTheme.colorScheme.primary else ext.textMuted
+                            ) {
+                                onOpenWorkspace(null)
                             }
                         }
 
@@ -763,14 +936,27 @@ fun ChatScreen(
                                 }
                             }
 
-                            val canSend = input.isNotBlank() || attachedImages.isNotEmpty()
+                            val hasPayload = input.isNotBlank() || attachedImages.isNotEmpty()
+                            val submitState = com.hermes.nativeagent.core.desktop.BusySubmitResolver.derive(
+                                com.hermes.nativeagent.core.desktop.BusySubmitInputs(
+                                    busy = isRunning,
+                                    hasPayload = hasPayload,
+                                    mode = settings.busySubmitMode,
+                                    attachmentCount = attachedImages.size,
+                                    blockingPrompt = pendingApproval != null || pendingClarify != null,
+                                    canSteerCurrentEngine = isLocalSteerable,
+                                    isSlashCommand = input.trim().startsWith("/")
+                                )
+                            )
+                            val showStop = isRunning && submitState.action == com.hermes.nativeagent.core.desktop.ComposerBusyAction.STOP
                             val ctaFill = when {
-                                isRunning -> ext.danger
-                                canSend -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+                                showStop -> ext.danger
+                                isRunning && submitState.action == com.hermes.nativeagent.core.desktop.ComposerBusyAction.STEER -> ext.warning
+                                submitState.canSubmit -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
                                 else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)
                             }
                             val ctaInk = when {
-                                isRunning -> Color.White
+                                showStop -> Color.White
                                 else -> ext.composerFill
                             }
                             Surface(
@@ -780,9 +966,9 @@ fun ChatScreen(
                             ) {
                                 IconButton(
                                     onClick = {
-                                        if (isRunning) {
+                                        if (showStop) {
                                             viewModel.stopGeneration()
-                                        } else if (canSend) {
+                                        } else if (hasPayload) {
                                             val prompt = input
                                             val imgs = attachedImages
                                             input = ""
@@ -792,8 +978,12 @@ fun ChatScreen(
                                     }
                                 ) {
                                     Icon(
-                                        imageVector = if (isRunning) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = if (isRunning) "Hentikan" else "Kirim",
+                                        imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = when {
+                                            showStop -> "Hentikan"
+                                            isRunning -> submitState.action.name
+                                            else -> "Kirim"
+                                        },
                                         tint = ctaInk,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -814,6 +1004,70 @@ fun ChatScreen(
                             )
                     )
                 }
+            }
+        }
+
+        // Collapsible Hermes Desktop Portal Status Bar
+        if (settings.showStatusBar) {
+            val ctxPct = ((estTokens / 16000f).coerceIn(0f, 1f) * 100).toInt()
+            val tokPerSec = if (isRunning && elapsedSec > 0L) (streamedCharsCount / 4f / elapsedSec) else 0f
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ext.drawerBg)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clickable { onOpenWorkspace(com.hermes.nativeagent.data.model.WorkspacePaneTab.FILES) }
+                ) {
+                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(if (backendReady) ext.success else ext.warning))
+                    Text(
+                        text = viewModel.workspacePathDisplay(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = ext.textDim
+                    )
+                }
+                Text(
+                    text = "ctx $ctxPct% (${ContextCompressor.formatTokenCount(estTokens)})",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = if (ctxPct >= 80) ext.warning else ext.textMuted,
+                    modifier = Modifier.clickable { showInsightsSheet = true }
+                )
+                if (isRunning) {
+                    Text(
+                        text = "%02d:%02d • %.1f tok/s".format(elapsedSec / 60, elapsedSec % 60, tokPerSec),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "v4.0.0",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    color = ext.textDim
+                )
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Sembunyikan Status Bar",
+                    tint = ext.textDim,
+                    modifier = Modifier.size(14.dp).clickable { viewModel.updateShowStatusBar(false) }
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 2.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = "Tampilkan Status Bar",
+                    tint = ext.textDim,
+                    modifier = Modifier.size(16.dp).clickable { viewModel.updateShowStatusBar(true) }
+                )
             }
         }
     }

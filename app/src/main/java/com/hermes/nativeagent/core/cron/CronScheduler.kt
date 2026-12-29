@@ -104,6 +104,12 @@ class CronWorker(
                     lastSummary = summary
                 )
             )
+            app.inboxStore.push(
+                kind = com.hermes.nativeagent.data.model.InboxKind.ROUTINE,
+                title = job.title,
+                body = summary,
+                sessionId = null
+            )
             postNotification(job.title, summary)
             Result.success()
         } catch (e: Exception) {
@@ -114,6 +120,12 @@ class CronWorker(
                     lastStatus = "Gagal",
                     lastSummary = err.take(240)
                 )
+            )
+            app.inboxStore.push(
+                kind = com.hermes.nativeagent.data.model.InboxKind.ERROR,
+                title = "Routine gagal: ${job.title}",
+                body = err.take(240),
+                sessionId = null
             )
             postNotification("Gagal: ${job.title}", err.take(200))
             Result.success()

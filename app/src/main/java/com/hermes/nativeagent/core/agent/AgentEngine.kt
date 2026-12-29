@@ -40,6 +40,9 @@ class AgentEngine(
         excludedTools: Set<String> = emptySet(),
         activeTurnImages: List<com.hermes.nativeagent.core.llm.ImageAttachment> = emptyList(),
         personaHint: String = "",
+        reasoningEffort: com.hermes.nativeagent.data.model.ReasoningEffort =
+            com.hermes.nativeagent.data.model.ReasoningEffort.OFF,
+        steerDrain: () -> List<String> = { emptyList() },
         callbacks: AgentRunCallbacks
     ): UiMessage {
         val conversation = mutableListOf<LlmMessage>()
@@ -102,7 +105,8 @@ class AgentEngine(
                 request = LlmRequest(
                     messages = conversation,
                     tools = toolDefs,
-                    temperature = temperature
+                    temperature = temperature,
+                    reasoningEffort = reasoningEffort
                 ),
                 onProviderSelected = { p ->
                     lastModel = p.model
@@ -240,6 +244,17 @@ class AgentEngine(
                     name = tool.name,
                     content = result.output
                 )
+            }
+
+            // Hermes Desktop mid-turn Steer: inject queued user corrections before the next step.
+            val steered = steerDrain()
+            if (steered.isNotEmpty()) {
+                val merged = steered.joinToString("\n")
+                conversation += LlmMessage(
+                    role = "user",
+                    content = "Instruksi lanjutan / koreksi dari pengguna saat ini:\n$merged"
+                )
+                callbacks.onStatus("Mengikuti arahan baru...")
             }
         }
 
