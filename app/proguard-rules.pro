@@ -27,6 +27,7 @@
 # Keep Android entry points, foreground services, receivers, and WorkManager workers
 -keep public class com.hermes.nativeagent.HermesApp { *; }
 -keep public class com.hermes.nativeagent.MainActivity { *; }
+-keep public class com.hermes.nativeagent.CrashReportActivity { *; }
 -keep public class com.hermes.nativeagent.core.linux.HermesLinuxService { *; }
 -keep public class com.hermes.nativeagent.core.notify.ApprovalActionReceiver { *; }
 -keep public class com.hermes.nativeagent.core.cron.CronWorker {

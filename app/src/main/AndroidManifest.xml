@@ -54,6 +54,14 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HermesNative" />
+
         <receiver
             android:name=".core.notify.ApprovalActionReceiver"
             android:exported="false" />

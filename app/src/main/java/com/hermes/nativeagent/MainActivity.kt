@@ -32,9 +32,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        runCatching { enableEdgeToEdge() }
         maybeRequestNotifications()
-        handleIncomingIntent(intent)
+        runCatching { handleIncomingIntent(intent) }
         maybeAutostartLinux()
 
         setContent {

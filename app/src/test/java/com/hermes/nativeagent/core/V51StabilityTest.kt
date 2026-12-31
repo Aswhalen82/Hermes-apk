@@ -67,6 +67,11 @@ class V51StabilityTest {
         assertTrue(text.contains("com.hermes.nativeagent.core.linux.HermesLinuxService"))
         assertTrue(text.contains("com.hermes.nativeagent.core.cron.CronWorker"))
         assertTrue(text.contains("com.hermes.nativeagent.core.notify.ApprovalActionReceiver"))
+        assertTrue(text.contains("com.hermes.nativeagent.CrashReportActivity"))
+        val manifest = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml"))
+            .firstOrNull { it.exists() }?.readText().orEmpty()
+        assertTrue(manifest.contains("CrashReportActivity"))
+        assertTrue(manifest.contains("android:process=\":crash\""))
         assertFalse(text.isBlank())
     }
 }

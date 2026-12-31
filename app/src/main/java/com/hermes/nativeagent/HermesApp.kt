@@ -82,6 +82,7 @@ class HermesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (isCrashProcess()) return
         installCrashHandler()
         runCatching { createNotificationChannels() }
 
@@ -232,11 +233,25 @@ class HermesApp : Application() {
         )
     }
 
+    private fun isCrashProcess(): Boolean {
+        val name = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                getProcessName()
+            } else {
+                File("/proc/self/cmdline").readText(Charsets.US_ASCII).trim('\u0000', ' ', '\n')
+            }
+        }.getOrDefault("")
+        return name.endsWith(":crash")
+    }
+
     private fun installCrashHandler() {
+        if (isCrashProcess()) return
+
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            var report = ""
             runCatching {
-                val report = formatCrashReport(
+                report = formatCrashReport(
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE,
                     sdkInt = Build.VERSION.SDK_INT,
@@ -246,7 +261,32 @@ class HermesApp : Application() {
                 )
                 File(filesDir, CRASH_LOG_FILE).writeText(report, Charsets.UTF_8)
             }
-            previous?.uncaughtException(thread, throwable)
+            val launched = runCatching {
+                val guardPrefs = getSharedPreferences(CRASH_GUARD_PREFS, MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val lastShown = guardPrefs.getLong(KEY_LAST_CRASH_UI_MS, 0L)
+                if (now - lastShown < 1500L) return@runCatching false
+                guardPrefs.edit().putLong(KEY_LAST_CRASH_UI_MS, now).commit()
+
+                val intent = android.content.Intent(this, CrashReportActivity::class.java).apply {
+                    addFlags(
+                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                            android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                            android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                    putExtra(CrashReportActivity.EXTRA_REPORT, report)
+                }
+                startActivity(intent)
+                true
+            }.getOrDefault(false)
+
+            if (launched) {
+                runCatching { Thread.sleep(200L) }
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            } else {
+                previous?.uncaughtException(thread, throwable)
+            }
         }
     }
 
@@ -318,6 +358,8 @@ class HermesApp : Application() {
         const val CHANNEL_APPROVAL = "hermes_approval_channel"
         const val CHANNEL_LINUX = "hermes_linux_channel"
         const val CRASH_LOG_FILE = "last_crash.txt"
+        const val CRASH_GUARD_PREFS = "hermes_crash_guard"
+        private const val KEY_LAST_CRASH_UI_MS = "last_crash_ui_ms"
         const val MAX_CRASH_LOG_CHARS = 8000
 
         internal fun formatCrashReport(
