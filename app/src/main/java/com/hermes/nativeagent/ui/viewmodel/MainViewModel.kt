@@ -126,6 +126,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var activeRunJob: Job? = null
 
+    @Volatile
+    private var activeRemoteRunId: String? = null
+    @Volatile
+    private var pendingRemoteApproval: com.hermes.nativeagent.core.llm.HermesStreamEvent.ApprovalNeeded? = null
+    private val remoteSessionMap = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    val linuxState = app.ubuntuRuntimeManager.state
+    val linuxLogs = app.ubuntuRuntimeManager.logs
+
+    private val _updateInfo = MutableStateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?>(null)
+    val updateInfo: StateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateError = MutableStateFlow<String?>(null)
+    val updateError: StateFlow<String?> = _updateError.asStateFlow()
+
+    val kanbanTasks = app.kanbanStore.tasks
+
+    private val _hubSkills = MutableStateFlow(com.hermes.nativeagent.core.skills.OfficialSkillCatalog.featured)
+    val hubSkills: StateFlow<List<com.hermes.nativeagent.data.model.OfficialSkillEntry>> = _hubSkills.asStateFlow()
+
+    private val _isLoadingHub = MutableStateFlow(false)
+    val isLoadingHub: StateFlow<Boolean> = _isLoadingHub.asStateFlow()
+
+    private val _hubError = MutableStateFlow<String?>(null)
+    val hubError: StateFlow<String?> = _hubError.asStateFlow()
+
+    private val _installingSkillSlug = MutableStateFlow<String?>(null)
+    val installingSkillSlug: StateFlow<String?> = _installingSkillSlug.asStateFlow()
+
     init {
         val initialSessions = runCatching { db.listSessions() }.getOrDefault(emptyList())
         _sessions.value = initialSessions
@@ -663,12 +695,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-
-    @Volatile
-    private var activeRemoteRunId: String? = null
-    @Volatile
-    private var pendingRemoteApproval: com.hermes.nativeagent.core.llm.HermesStreamEvent.ApprovalNeeded? = null
-    private val remoteSessionMap = mutableMapOf<String, String>()
 
     private suspend fun runRealHermesGatewayTurn(
         localSessionId: String,
@@ -1224,9 +1250,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Ubuntu Linux Runtime (v2.0.0) ---
 
-    val linuxState = app.ubuntuRuntimeManager.state
-    val linuxLogs = app.ubuntuRuntimeManager.logs
-
     fun refreshLinuxStatus() = app.ubuntuRuntimeManager.refreshStatus()
     fun setLinuxRuntimeMode(mode: com.hermes.nativeagent.core.linux.LinuxRuntimeMode) =
         app.ubuntuRuntimeManager.setRuntimeMode(mode)
@@ -1268,15 +1291,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Personas, Starred Models & Updates (v2.1.0) ---
-
-    private val _updateInfo = MutableStateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?>(null)
-    val updateInfo: StateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?> = _updateInfo.asStateFlow()
-
-    private val _isCheckingUpdate = MutableStateFlow(false)
-    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
-
-    private val _updateError = MutableStateFlow<String?>(null)
-    val updateError: StateFlow<String?> = _updateError.asStateFlow()
 
     fun allPersonas(): List<com.hermes.nativeagent.data.model.AgentPersona> =
         com.hermes.nativeagent.data.model.DefaultPersonas.all + settings.value.customPersonas
@@ -1331,7 +1345,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "5.2.1")
+            put("version", "5.2.2")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))
@@ -1620,20 +1634,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Hermes Mobile Control Edition (v5.0.0) ---
-
-    val kanbanTasks = app.kanbanStore.tasks
-
-    private val _hubSkills = MutableStateFlow(com.hermes.nativeagent.core.skills.OfficialSkillCatalog.featured)
-    val hubSkills: StateFlow<List<com.hermes.nativeagent.data.model.OfficialSkillEntry>> = _hubSkills.asStateFlow()
-
-    private val _isLoadingHub = MutableStateFlow(false)
-    val isLoadingHub: StateFlow<Boolean> = _isLoadingHub.asStateFlow()
-
-    private val _hubError = MutableStateFlow<String?>(null)
-    val hubError: StateFlow<String?> = _hubError.asStateFlow()
-
-    private val _installingSkillSlug = MutableStateFlow<String?>(null)
-    val installingSkillSlug: StateFlow<String?> = _installingSkillSlug.asStateFlow()
 
     fun updateUseDynamicColor(enabled: Boolean) {
         app.settingsRepository.update { it.copy(useDynamicColor = enabled) }

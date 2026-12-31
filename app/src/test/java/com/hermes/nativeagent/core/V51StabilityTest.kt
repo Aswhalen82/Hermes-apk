@@ -74,4 +74,26 @@ class V51StabilityTest {
         assertTrue(manifest.contains("android:process=\":crash\""))
         assertFalse(text.isBlank())
     }
+
+    @Test
+    fun noClassPropertiesDeclaredAfterInitBlockInMainSources() {
+        val srcRoot = listOf(File("src/main/java"), File("app/src/main/java"))
+            .firstOrNull { it.exists() }
+            ?: error("src/main/java not found from ${File(".").absolutePath}")
+        val initRegex = Regex("^    init\\s*\\{")
+        val fieldRegex = Regex("^    (private |public |internal )?(val|var) \\w+.*=")
+        val violations = mutableListOf<String>()
+        srcRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            var initLine: Int? = null
+            file.readLines().forEachIndexed { idx, line ->
+                val lineNo = idx + 1
+                if (initLine == null && initRegex.containsMatchIn(line)) {
+                    initLine = lineNo
+                } else if (initLine != null && fieldRegex.containsMatchIn(line)) {
+                    violations += "${file.name}: init@$initLine, field@$lineNo -> ${line.trim()}"
+                }
+            }
+        }
+        assertTrue("Properties declared after init{}: $violations", violations.isEmpty())
+    }
 }
