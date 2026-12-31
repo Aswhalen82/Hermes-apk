@@ -43,7 +43,7 @@ object OfficialSkillCatalog {
                 val req = Request.Builder()
                     .url(TREE_URL)
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "HermesNativeAndroid/5.0")
+                    .header("User-Agent", "HermesNativeAndroid/5.1")
                     .build()
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) error("HTTP ${res.code} dari GitHub index")
@@ -65,7 +65,7 @@ object OfficialSkillCatalog {
                             rawPath = path,
                             source = "official"
                         )
-                    }.sortedBy { it.slug }
+                    }.distinctBy { "${it.category}/${it.slug}" }.sortedBy { it.slug }
                     if (parsed.isEmpty()) featured else parsed
                 }
             }

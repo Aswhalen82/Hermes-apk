@@ -94,7 +94,7 @@ object LibraryExtractor {
                     else file.readText(Charsets.UTF_8).take(12_000)
                 }.getOrDefault("[Tidak dapat membaca file]")
                 LibraryItem(
-                    id = "file_${rel.hashCode()}",
+                    id = "file_$rel",
                     kind = LibraryKind.FILE,
                     title = rel,
                     language = ext.ifBlank { "file" },

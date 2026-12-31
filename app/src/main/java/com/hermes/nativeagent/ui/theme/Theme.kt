@@ -403,9 +403,14 @@ fun HermesTheme(
     val containerAlpha = if (skinPreset.isDark) 0.22f else 0.12f
     val accentContainer = blendOver(surface, accent, containerAlpha)
 
+    val dynamicScheme = if (useDyn) {
+        runCatching {
+            if (skinPreset.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }.getOrNull()
+    } else null
+
     val scheme = when {
-        useDyn && skinPreset.isDark -> dynamicDarkColorScheme(context)
-        useDyn -> dynamicLightColorScheme(context)
+        dynamicScheme != null -> dynamicScheme
         skinPreset.isDark -> darkColorScheme(
             primary = accent,
             onPrimary = onAccent,

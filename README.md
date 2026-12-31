@@ -1,70 +1,142 @@
-# Hermes Native (Android)
+<div align="center">
 
-Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Material 3)** — mendukung mode agen lokal yang ringan **maupun** runtime **Ubuntu 24.04.5 LTS ARM64** asli untuk menjalankan **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)** secara langsung di perangkat **Non-Root (`PRoot`)** tanpa Termux dan **Root (`chroot`)**.
+# Hermes Native for Android
+
+**Klien AI Agent & Runtime Ubuntu 24.04 ARM64 Native di Android**
+
+Dibangun dengan **Kotlin** dan **Jetpack Compose (Material 3)** untuk menghadirkan pengalaman kontrol **Hermes Agent** yang cepat, rapi, dan mandiri — baik sebagai agen on-device, gateway lokal berbasis **Ubuntu 24.04.5 LTS**, maupun klien **Remote Gateway**.
+
+[![Latest Release](https://img.shields.io/github/v/release/Aswhalen82/Hermes-apk?style=flat-square&color=80D5D2&labelColor=0F1416)](https://github.com/Aswhalen82/Hermes-apk/releases/latest)
+[![Android CI](https://img.shields.io/github/actions/workflow/status/Aswhalen82/Hermes-apk/android-release.yml?style=flat-square&label=Release%20CI&color=81D692&labelColor=0F1416)](https://github.com/Aswhalen82/Hermes-apk/actions)
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(arm64--v8a)-A3C9EC?style=flat-square&labelColor=0F1416)](https://github.com/Aswhalen82/Hermes-apk/releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&labelColor=0F1416)](https://kotlinlang.org)
+[![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&labelColor=0F1416)](https://developer.android.com/compose)
+[![License](https://img.shields.io/badge/License-MIT-E5E7EB?style=flat-square&labelColor=0F1416)](LICENSE)
+
+[Unduh Rilis Terbaru](https://github.com/Aswhalen82/Hermes-apk/releases/latest) • [Laporkan Kendala](https://github.com/Aswhalen82/Hermes-apk/issues) • [Atribusi Pihak Ketiga](THIRD_PARTY_NOTICES.md)
+
+</div>
+
+---
+
+## Ringkasan
+
+**Hermes Native** menghadirkan antarmuka *Mobile Control* modern untuk **[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)** langsung di perangkat Android `arm64-v8a`. Aplikasi tetap ringan (~2 MB) dengan arsitektur modular: jalankan agen langsung dari endpoint model kompatibel, sambungkan ke server Hermes eksternal, atau pasang runtime **Ubuntu 24.04.5 LTS ARM64** asli di dalam aplikasi — mendukung perangkat **Non-Root (`PRoot`)** tanpa Termux maupun **Root (`Native Chroot`)**.
+
+## Mode Operasi
+
+| Mode | Kebutuhan | Mekanisme | Cocok Untuk |
+| --- | --- | --- | --- |
+| **On-Device Agent** | Endpoint model + koneksi internet | Mesin agen native Kotlin dengan tool lokal, SQLite, MCP, memori, & skill | Pemakaian harian cepat & hemat ruang |
+| **Ubuntu 24.04 Lokal (`PRoot`)** | Android `arm64-v8a` (Non-Root), ~2,5 GB ruang kosong | Pustaka `PRoot` bawaan menjalankan `NousResearch/hermes-agent` asli di `127.0.0.1:8642` | Pengalaman penuh tanpa root & tanpa Termux |
+| **Ubuntu 24.04 Lokal (`Chroot`)** | Perangkat rooted (`Magisk` / `KernelSU` / `APatch`) | Eksekusi native `chroot` langsung tanpa overhead emulasi | Performa maksimum di perangkat rooted |
+| **Remote Gateway** | Server Hermes aktif (LAN / VPS / Tunnel) | Sinkronisasi protokol sesi native `/api/sessions`, SSE live, approval & stop | Mengontrol mesin desktop/server dari HP |
 
 ## Fitur Utama
 
-- **Runtime Ubuntu 24.04.5 ARM64 Bawaan (Tab `Linux`)** — jalankan `NousResearch/hermes-agent` asli langsung di HP (`arm64-v8a`):
-  - **Non-Root (`PRoot`)** — pustaka `PRoot` ARM64 bawaan di dalam APK (tanpa perlu memasang Termux).
-  - **Root (`Native Chroot`)** — eksekusi native chroot tanpa overhead emulasi untuk perangkat rooted (`Magisk`, `KernelSU`, `APatch`).
-  - **Wizard 4 Langkah** — unduh Ubuntu Base 24.04.5 ARM64 (verifikasi SHA-256), pasang dependensi `apt`, clone & pasang `NousResearch/hermes-agent`, lalu jalankan gateway lokal `127.0.0.1:8642`.
-  - **Foreground Service & Log Live** — gateway tetap berjalan di latar belakang dengan notifikasi + tombol hentikan, terminal log monospace, shell Ubuntu interaktif, update `git pull`, tautan WebUI (`127.0.0.1:9120`), dan koneksi 1-ketuk ke tab **Chat**.
-  - **Catatan Ukuran**: APK tetap ramping (~2 MB); Ubuntu Base diunduh saat pertama kali dipasang di perangkat (total instalasi awal sekitar 500 MB–1 GB, disarankan Wi-Fi & ruang kosong minimal 2,5 GB).
-- **Pilihan Lingkungan Root & Non-Root** — deteksi otomatis status perangkat (`Magisk`, `KernelSU`, `APatch`, `Termux`, `chroot`) dengan tombol uji langsung dan konfirmasi opsional per perintah.
-- **Skin & Aksen Resmi Hermes** — *Nous Dark*, *Noir OLED*, *Catppuccin*, *Classic Amber*, dan *GitHub Light*, lengkap dengan 10 swatch warna aksen (`/skin`, `/accent`).
-- **Auto-Fetch Model & Multi-Provider** — ambil daftar model langsung dari endpoint provider (`/v1/models` & fallback `/api/tags` Ollama), mendukung failover otomatis serta inspeksi status **Remote Hermes Gateway** (`/v1/health`, skill, toolset).
-- **Vision & Lampiran File** — lampirkan gambar (model multimodal) maupun file teks/kode langsung dari komposer chat.
-- **Mekanisme Agen Hermes**:
-  - Rencana tugas live (`todo_write` / `todo_read`) & klarifikasi pilihan ganda interaktif (`clarify`).
-  - Delegasi sub-agen (`delegate_task`) & kompresi konteks otomatis/manual (`/compress`).
-  - Manajemen proses background (`shell_bg_start`, `process_list`, `process_log`, `process_kill`).
-  - Pencarian workspace (`file_search`, `file_grep`, `file_patch`) & lintas sesi (`session_search`).
-  - Memori persisten (`SOUL.md`, `USER.md`, `MEMORY.md`) dengan *diff* inline.
-  - **Skills Hub** — kelola `SKILL.md` lokal maupun pasang langsung dari URL raw GitHub.
-  - 13 perintah slash (`/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`).
-  - Markdown kaya (heading, blok kode, tabel, task checklist), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
-- **Hermes Mobile Control Edition (`v5.0.0`)**:
-  - **Desain Bersih & Lega Ala Mobile Control** — terinspirasi dari `Hy4ri/hermes-mobile` (Apache-2.0): top bar chat minimalis (`[≡] Hermes [+] [⋮]`), kanvas kosong tenang (`Session created`), bar konteks tipis tepat di atas komposer (`token / limit` + `%`), dan komposer kapsul `24dp` dengan tombol `+` sheet alat, pill model+effort terpadu, serta tombol bulat pintar (`Mic` / `Send` / `Stop`).
-  - **Navigasi Grup `AI Agent Control`** — sidebar terkelompok rapi (**CONVERSE**: `Chat`, `History`, `Profiles`, `Inbox` • **AUTOMATE**: `Cron`, `Kanban`, `Library` • **CONFIGURE**: `Skills`, `Models`, `Memory & MCP` • **INSPECT**: `Gateway & Ubuntu`, `Logs`, `Processes`, `Analytics`, `Files` • tombol kapsul `Settings` di bawah).
-  - **Halaman Baru Terdedikasi**:
-    - **Models** — kartu *Model Settings*, pencarian kapsul, *Pinned Models* dengan border aksen aktif, dan accordion provider dengan auto-fetch langsung.
-    - **Skills (`Installed | Browse Hub`)** — jelajahi & pasang `SKILL.md` resmi langsung dari `NousResearch/hermes-agent` via GitHub.
-    - **Cron** — kartu bersih dengan badge `Active / Paused` dan aksi cepat Edit, Jalankan, Pause/Resume, Hapus.
-    - **History**, **Kanban** (*Todo / Dikerjakan / Selesai* + tombol *Kirim ke Chat*), **Logs**, **Processes**, **Analytics**, dan **Files**.
-  - **11 Tema + Material You** — default baru **Slate Teal** gelap/terang, *Monochrome*, *Gruvbox*, *Catppuccin*, *Nord*, *Garnet*, *AMOLED Black*, *Cosmic Navy*, *Classic Amber*, *GitHub Light*, plus opsi warna dinamis Android 12+.
-- **Hermes Desktop Edition (`v4.0.0`)**:
-  - **Shell Desktop Responsif** — di tablet/layar lebar (`>= 840dp`) tampil dengan sidebar kiri menetap dan panel kanan **Workspace** sejajar (*split pane*); di HP tampil sebagai slide-out drawer & bottom sheet.
-  - **Sidebar Kotak Machine → Agents → Nested Chats** — grup mesin (*Ubuntu 24.04 Lokal* / *Remote Gateway* / *On-Device Engine*), daftar agen berwarna yang bisa dilipat/dibuka, riwayat chat menjorok dengan garis pandu vertikal, bagian **Pinned**, **Hidden agents** terpisah di luar scroll, dan 3 kerapatan tampilan (*Default*, *Compact*, *Extra compact*).
-  - **Command Palette (`⌘K`)** — lompat instan ke halaman, chat, pencarian isi pesan (FTS), aksi cepat, pergantian mode *Reasoning*, *Approval*, *Queue/Steer*, agen, maupun slash skill dari mana saja.
-  - **Right Workspace Pane (`Files`, `Review`, `Terminal`, `Items`)** — jelajahi/edit file workspace, lihat *diff* berwarna hijau/merah, jalankan shell Ubuntu/sandbox langsung dari chat, dan salin snippet hasil percakapan.
-  - **Halaman Baru: `Library`, `Inbox`, & `Agents`** — **Library** mengindeks blok kode, diff, dokumen markdown, dan file workspace lintas sesi; **Inbox** menyimpan riwayat hasil **Routines**, izin alat, balasan latar belakang, & peringatan dengan badge unread; **Agents** menyediakan tab *Overview*, *History*, dan *Settings* (buat, duplikat, edit model override, hide/show, set default).
-  - **Mekanisme `Queue` / `Steer` / `Interrupt` & `Reasoning Effort`** — saat agen sibuk, pesan bisa diantrekan otomatis (**Queue Panel**), diarahkan di tengah langkah lokal (**Steer**), atau langsung memotong (**Cut**); pill `Off / Low / Med / High` diteruskan langsung ke OpenAI/Anthropic/Hermes Gateway; plus **Status Bar** collapsible menampilkan timer live, `tok/s`, meter konteks `%`, workspace, & mode izin alat.
-- **Antarmuka Hermes Portal & Protokol Sesi Asli (`v3.0.0`)**:
-  - **Palet Resmi Cosmic Navy** — kanvas `#0B0B24`, drawer `#0D0D1E`, komposer 3-baris `#171635` dengan garis aksen spektrum `#AA1515 -> #DDD61C`, aksen `#8585FF`, dan indikator live `#00F279`.
-  - **Sidebar Drawer Sesi Live** — navigasi geser menggantikan bottom bar klasik, lengkap dengan pencarian sesi, status engine (*Ubuntu • Live* / *Gateway* / *Lokal*), tombol sinkron, aksi fork/ganti nama/hapus, dan pintasan halaman workspace.
-  - **Sinkronisasi Gateway Native (`/api/sessions`)** — mendukung streaming SSE asli dari `NousResearch/hermes-agent` (`run.started`, `assistant.delta`, `assistant.commentary`, `tool.progress`, `tool.started`, `tool.completed`, `tool.failed`, `approval.request`, `assistant.completed`, `run.completed`), persetujuan aksi langsung (`/v1/runs/{id}/approval`), dan pembatalan run (`/v1/runs/{id}/stop`) dengan fallback otomatis ke `/v1/chat/completions`.
-- **Fitur Mobile Modern (`v2.1.0`)**:
-  - **Mode Live Voice (hands-free)** — siklus otomatis dengar → jawab → baca suara (`TTS`) dengan perintah keluar suara (`"stop"` / `"berhenti"`).
-  - **Notifikasi Aksi Langsung & Latar Belakang** — tombol **Setujui / Tolak** langsung dari notifikasi saat agen meminta izin alat di latar belakang, plus notifikasi saat balasan selesai.
-  - **WebUI In-App Aman** — buka `Hermes Webapp` (`127.0.0.1:9120`) langsung di dalam aplikasi (allowlist host, navigasi Back, tanpa akses file lokal).
-  - **Persona Agen, Model Favorit & Insight Sesi** — profil cepat (*Hermes*, *Coder Linux*, *Riset Cepat*), bintang model favorit, meter konteks & ringkasan sesi (pesan/tool/token), serta opsi **Autostart Gateway Linux**.
-  - **Shortcut Ikon Aplikasi, Share Gambar & Cek Update** — tahan ikon aplikasi untuk *Obrolan Baru*, *Ubuntu Linux*, atau *Live Voice*; bagikan teks/gambar dari aplikasi lain langsung ke komposer (tidak terkirim otomatis); dan cek rilis terbaru langsung dari GitHub di Setelan.
+### 1. Antarmuka Mobile Control & Tema Adaptif
+- **Kanvas Chat Minimalis** — bilah atas bersih dengan emblem Hermes baru, area percakapan lega, meter konteks tipis tepat di atas komposer, dan komposer kapsul dengan tombol lampiran `+`, pemilih model & *Reasoning Effort*, serta tombol bulat pintar (*Mic / Send / Stop*).
+- **Navigasi Terkelompok (`AI Agent Control`)** — sidebar rapi (**CONVERSE**: `Chat`, `History`, `Profiles`, `Inbox` • **AUTOMATE**: `Cron`, `Kanban`, `Library` • **CONFIGURE**: `Skills`, `Models`, `Memory & MCP` • **INSPECT**: `Gateway & Ubuntu`, `Logs`, `Processes`, `Analytics`, `Files` • pintasan `Settings`).
+- **Layout Responsif Tablet & Layar Lebar** — otomatis beralih ke *split pane* sejajar pada layar `>= 840dp` dengan **Workspace Pane** (`Files`, `Review`, `Terminal`, `Items`).
+- **11 Tema + Material You** — default **Slate Teal** gelap/terang, *Monochrome*, *Gruvbox*, *Catppuccin*, *Nord*, *Garnet*, *AMOLED Black*, *Cosmic Navy*, *Classic Amber*, *GitHub Light*, serta dukungan warna dinamis Android 12+.
+- **Adaptive Icon & Ikon Notifikasi Monokrom** — ikon aplikasi vektor baru bergaya *Slate Teal* dengan dukungan *themed icon* Android 13+ dan ikon status bar monokrom yang tajam.
 
-## Build Lokal
+### 2. Mesin Agen & Produktivitas
+- **Mekanisme `Queue` / `Steer` / `Interrupt`** — kirim pesan susulan saat agen sibuk untuk diantrekan otomatis, diarahkan di tengah langkah lokal, atau memotong eksekusi.
+- **Kontrol `Reasoning Effort`** — sakelar `Off / Low / Med / High` yang diteruskan ke endpoint yang mendukung.
+- **Auto-Fetch Model & Multi-Provider** — deteksi otomatis daftar model (`/v1/models` & fallback `/api/tags` Ollama), *Pinned Models*, failover otomatis, serta manajemen profil agen.
+- **Rencana Live, Delegasi & Kompresi** — `todo_write` / `todo_read`, dialog klarifikasi `clarify`, delegasi sub-agen `delegate_task`, manajemen proses background, dan kompresi konteks (`/compress`).
+- **Memori, Skills Hub & MCP** — editor `SOUL.md` / `USER.md` / `MEMORY.md` dengan *diff* inline, **Skills Hub** (`Installed | Browse Hub`) terhubung ke katalog `SKILL.md` resmi `NousResearch/hermes-agent`, dan dukungan server **MCP** (*Streamable HTTP*).
+- **Otomatisasi & Inspeksi** — penjadwalan **Cron** via `WorkManager`, papan tugas **Kanban**, **Library** lintas sesi (kode, diff, dokumen, file workspace), **Inbox** aktivitas, **Analytics**, **Command Palette**, serta **WebUI in-app** aman (`127.0.0.1:9120`).
+- **Suara & Integrasi Android** — mode *Live Voice* (*SpeechRecognizer* & *TextToSpeech* lazy-init), notifikasi izin alat (*Setujui / Tolak* langsung dari panel notifikasi), *App Shortcuts* (tekan lama ikon), dan *Share Intent* teks/gambar.
 
-Prasyarat: JDK 17+, Android SDK (`compileSdk 35`, `build-tools 35.0.0`), Gradle 8.8+.
+### 3. Stabilitas & Diagnostik (`v5.1.0`)
+- **Perlindungan Startup & R8** — aturan optimasi rilis menyeluruh untuk model data, enum, service, dan worker agar build rilis berjalan konsisten.
+- **Inisialisasi Fault-Tolerant** — komponen penyimpanan terlindung, *TextToSpeech* diinisialisasi malas saat dipakai, dan pemindaian workspace/memori dipindahkan ke *background thread* agar layar pertama tampil cepat.
+- **Pencatat Crash Lokal (`Logs`)** — apabila terjadi kendala tak terduga pada perangkat tertentu, ringkasan error terakhir tercatat lokal dan dapat langsung disalin atau dihapus dari menu **Logs → Last Crash Log**.
 
-```bash
-gradle testDebugUnitTest assembleDebug
+## Arsitektur Sistem
+
+```mermaid
+flowchart TD
+    UI["Jetpack Compose UI (Material 3)"] --> VM["MainViewModel & StateFlow"]
+    VM --> LOCAL["On-Device Agent Engine"]
+    VM --> LINUX["UbuntuRuntimeManager (PRoot / Chroot)"]
+    VM --> REMOTE["HermesSessionApiClient (SSE & /api/sessions)"]
+    LOCAL --> TOOLS["ToolRegistry (Workspace, Search, Patch, Process, MCP)"]
+    LOCAL --> LLM["ProviderRouter (Failover & Streaming)"]
+    LINUX --> GW["Local Hermes Gateway (127.0.0.1:8642)"]
+    GW --> FG["HermesLinuxService (Foreground Service)"]
+    VM --> DB["SQLite (WAL) • Memory • Skills • Cron • Inbox • Kanban"]
 ```
 
-Untuk build rilis teroptimasi (R8 minify + shrink resources):
+## Persyaratan Sistem
+
+- **OS**: Android 8.0 Oreo (`minSdk 26`) atau lebih baru (`targetSdk 35`)
+- **Arsitektur CPU**: `arm64-v8a` (64-bit ARM)
+- **Ruang Penyimpanan**:
+  - ~15 MB untuk aplikasi dasar (mode On-Device / Remote Gateway)
+  - Minimal **2,5 GB** ruang kosong disarankan jika memasang runtime **Ubuntu 24.04.5 LTS** lokal
+
+## Mulai Cepat
+
+1. Unduh berkas APK rilis terbaru dari halaman [GitHub Releases](https://github.com/Aswhalen82/Hermes-apk/releases/latest) dan pasang di perangkat Android Anda.
+2. Pilih cara menjalankan Hermes:
+   - **API / Provider**: buka **Models** atau **Settings**, tambahkan endpoint & autentikasi provider, lalu tekan **Fetch Models**.
+   - **Ubuntu 24.04 Lokal**: buka **Gateway & Ubuntu**, pilih mode **Non-Root (`PRoot`)** atau **Root (`Chroot`)**, jalankan wizard 4 langkah (disarankan memakai Wi-Fi), lalu ketuk **Hubungkan ke Chat**.
+   - **Remote Gateway**: atur alamat server Hermes di **Settings** untuk sinkronisasi sesi langsung.
+3. Mulai percakapan di **Chat**, gunakan tanda `/` untuk perintah cepat, atau buka **Command Palette** dari menu `⋮`.
+
+## Perintah Slash Bawaan
+
+`/new` • `/sessions` • `/fork` • `/rename` • `/retry` • `/compress` • `/todo` • `/goal` • `/model` • `/skin` • `/accent` • `/export` • `/help`
+
+## Build dari Source
+
+Prasyarat: **JDK 17+**, **Android SDK** (`compileSdk 35`, `build-tools 35.0.0`), dan **Gradle 8.8+**.
 
 ```bash
+# Clone repositori
+git clone https://github.com/Aswhalen82/Hermes-apk.git
+cd Hermes-apk
+
+# Jalankan unit test & build debug
+gradle testDebugUnitTest assembleDebug
+
+# Build rilis teroptimasi (R8 minify + shrink resources)
 gradle assembleRelease
 ```
 
+## Struktur Proyek
+
+```text
+app/src/main/
+├── assets/linux/        # Skrip bootstrap, instalasi, gateway, & pembaruan Ubuntu 24.04
+├── java/com/hermes/nativeagent/
+│   ├── core/
+│   │   ├── agent/       # AgentEngine, PromptBuilder, ContextCompressor, SlashCommands
+│   │   ├── cron/        # Penjadwalan & CronWorker (WorkManager)
+│   │   ├── desktop/     # Inbox, Kanban, LibraryExtractor, BusySubmitResolver
+│   │   ├── env/         # Deteksi Root/Non-Root & ExecutionProfile
+│   │   ├── linux/       # UbuntuRuntimeManager, HermesLinuxService, TarGzExtractor
+│   │   ├── llm/         # ProviderRouter, ModelFetcher, Gateway & Session API client
+│   │   ├── memory/      # Memori persisten (SOUL/USER/MEMORY.md)
+│   │   ├── notify/      # Notifikasi aksi langsung & penyelesaian balasan
+│   │   ├── skills/      # SkillManager & OfficialSkillCatalog
+│   │   ├── tools/       # ToolRegistry, Builtin/Parity/MCP tools, ApprovalGate
+│   │   └── update/      # Pemeriksa pembaruan GitHub Releases
+│   ├── data/            # Database SQLite, model, preferensi, penyimpanan terenkripsi
+│   └── ui/              # Komponen, layar Compose, navigasi, tema, & ViewModel
+└── res/                 # Adaptive icon, monochrome icon, notifikasi, tema, & shortcuts
+```
+
+## Pemecahan Masalah
+
+- **Aplikasi tiba-tiba tertutup pada perangkat tertentu**: buka ulang aplikasi lalu periksa **Logs → Last Crash Log**. Salin stacktrace tersebut dan lampirkan pada [Issue baru](https://github.com/Aswhalen82/Hermes-apk/issues).
+- **Instalasi Ubuntu berhenti di langkah unduh**: pastikan koneksi Wi-Fi stabil, ruang kosong >= 2,5 GB, dan periksa detail diagnosa di panel log **Gateway & Ubuntu**.
+- **Pengenalan suara atau TTS tidak aktif**: pastikan izin mikrofon diberikan dan perangkat memiliki layanan suara sistem yang aktif.
+
 ## Lisensi & Atribusi
 
-Kode aplikasi dirilis dengan lisensi [MIT](LICENSE). Atribusi komponen biner pihak ketiga tersedia di [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
+- Kode sumber aplikasi dirilis di bawah lisensi **[MIT](LICENSE)**.
+- Informasi komponen pihak ketiga dan inspirasi desain antarmuka tercantum lengkap pada **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**.

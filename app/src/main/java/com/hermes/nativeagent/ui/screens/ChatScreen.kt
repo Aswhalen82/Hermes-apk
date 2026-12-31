@@ -113,6 +113,7 @@ import com.hermes.nativeagent.ui.components.ApprovalInlineCard
 import com.hermes.nativeagent.ui.components.AttachmentEncoder
 import com.hermes.nativeagent.ui.components.ClarifyInlineCard
 import com.hermes.nativeagent.ui.components.CompressionCheckpointCard
+import com.hermes.nativeagent.ui.components.HermesLogo
 import com.hermes.nativeagent.ui.components.MarkdownView
 import com.hermes.nativeagent.ui.components.PulsingDot
 import com.hermes.nativeagent.ui.components.ThinkingCard
@@ -366,12 +367,18 @@ fun ChatScreen(
             IconButton(onClick = onOpenSessions) {
                 Icon(Icons.Rounded.Menu, contentDescription = "Menu", tint = MaterialTheme.colorScheme.onBackground)
             }
-            Text(
-                text = "Hermes",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f).padding(start = 6.dp)
-            )
+            Row(
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HermesLogo(size = 24.dp)
+                Text(
+                    text = "Hermes",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
             IconButton(onClick = { viewModel.createNewSession() }) {
                 Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru", tint = MaterialTheme.colorScheme.onBackground)
             }
@@ -525,7 +532,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
+                items(messages.distinctBy { it.id }, key = { it.id }) { msg ->
                     if (msg.role == MessageRole.SYSTEM) {
                         CompressionCheckpointCard(summary = msg.content)
                     } else {

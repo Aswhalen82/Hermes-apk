@@ -72,8 +72,10 @@ fun LogsScreen(viewModel: MainViewModel, onOpenSidebar: () -> Unit) {
     val linuxLogs by viewModel.linuxLogs.collectAsState()
     val wsLogs by viewModel.workspaceTermLogs.collectAsState()
     val ext = HermesTokens.colors
+    val clipboard = LocalClipboardManager.current
     var query by remember { mutableStateOf("") }
     var onlyErrors by remember { mutableStateOf(false) }
+    var crashLog by remember { mutableStateOf(viewModel.readLastCrashLog()) }
 
     val merged = remember(linuxLogs, wsLogs, query, onlyErrors) {
         val q = query.trim().lowercase()
@@ -94,12 +96,47 @@ fun LogsScreen(viewModel: MainViewModel, onOpenSidebar: () -> Unit) {
                     IconButton(onClick = {
                         viewModel.clearLinuxLogs()
                         viewModel.clearWorkspaceTerminal()
+                        crashLog = viewModel.readLastCrashLog()
                     }) { Icon(Icons.Rounded.DeleteSweep, "Bersihkan log") }
                 }
             )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            crashLog?.let { report ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ext.dangerSoft,
+                    border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Last Crash Log",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = ext.danger,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(report))
+                                viewModel.showToast("Crash log disalin.")
+                            }) { Text("Salin", fontSize = 12.sp) }
+                            TextButton(onClick = {
+                                viewModel.clearLastCrashLog()
+                                crashLog = null
+                            }) { Text("Hapus", fontSize = 12.sp, color = ext.danger) }
+                        }
+                        Text(
+                            text = report,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -17,29 +17,45 @@ import javax.crypto.spec.GCMParameterSpec
 class KeystoreVault(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val keyStore: KeyStore by lazy {
-        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+
+    @Volatile
+    private var cachedKeyStore: KeyStore? = null
+
+    private fun openKeyStore(): KeyStore? {
+        cachedKeyStore?.let { return it }
+        return synchronized(this) {
+            cachedKeyStore ?: runCatching {
+                KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            }.getOrNull()?.also { cachedKeyStore = it }
+        }
     }
 
-    private fun getOrCreateKey(): SecretKey {
-        val existing = keyStore.getKey(KEY_ALIAS, null)
-        if (existing is SecretKey) return existing
+    private fun getOrCreateKey(forceRegenerate: Boolean = false): SecretKey? {
+        return runCatching {
+            val ks = openKeyStore() ?: return null
+            if (forceRegenerate) {
+                runCatching { ks.deleteEntry(KEY_ALIAS) }
+            } else {
+                val existing = runCatching { ks.getKey(KEY_ALIAS, null) }.getOrNull()
+                if (existing is SecretKey) return existing
+            }
 
-        val generator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            ANDROID_KEYSTORE
-        )
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
+            val generator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                ANDROID_KEYSTORE
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+            generator.init(spec)
+            generator.generateKey()
+        }.getOrNull()
     }
 
     fun putSecret(key: String, value: String) {
@@ -48,39 +64,51 @@ class KeystoreVault(context: Context) {
             removeSecret(key)
             return
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
-            Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-        prefs.edit().putString(key, encoded).apply()
+        val stored = encryptAndStore(key, value, forceRegenerate = false)
+        if (!stored) {
+            // Retry once with a fresh Keystore key if the previous key became permanently invalidated
+            cachedKeyStore = null
+            encryptAndStore(key, value, forceRegenerate = true)
+        }
+    }
+
+    private fun encryptAndStore(key: String, value: String, forceRegenerate: Boolean): Boolean {
+        return runCatching {
+            val secretKey = getOrCreateKey(forceRegenerate) ?: return false
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
+                Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+            prefs.edit().putString(key, encoded).apply()
+            true
+        }.getOrDefault(false)
     }
 
     fun getSecret(key: String): String {
         if (key.isBlank()) return ""
-        val raw = prefs.getString(key, null) ?: return ""
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull() ?: return ""
         val parts = raw.split(":", limit = 2)
         if (parts.size != 2) return ""
-        return try {
+        return runCatching {
+            val secretKey = getOrCreateKey() ?: return ""
             val iv = Base64.decode(parts[0], Base64.NO_WRAP)
             val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-        } catch (_: Exception) {
-            ""
-        }
+        }.getOrDefault("")
     }
 
     fun hasSecret(key: String): Boolean = getSecret(key).isNotBlank()
 
     fun removeSecret(key: String) {
-        prefs.edit().remove(key).apply()
+        runCatching { prefs.edit().remove(key).apply() }
     }
 
     fun clearAll() {
-        prefs.edit().clear().apply()
+        runCatching { prefs.edit().clear().apply() }
     }
 
     companion object {

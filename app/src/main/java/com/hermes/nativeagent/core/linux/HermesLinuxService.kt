@@ -25,11 +25,14 @@ class HermesLinuxService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val app = application as HermesApp
+        val app = application as? HermesApp ?: run {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
-            app.ubuntuRuntimeManager.stopGateway()
+            runCatching { app.ubuntuRuntimeManager.stopGateway() }
             releaseWakeLock()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -37,18 +40,26 @@ class HermesLinuxService : Service() {
         val notif = buildNotification(
             modeLabel = app.ubuntuRuntimeManager.state.value.mode.label
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notif)
+        val fgStarted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notif)
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!fgStarted) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
-        acquireWakeLock()
-        app.ubuntuRuntimeManager.startGateway()
+        runCatching { acquireWakeLock() }
+        runCatching { app.ubuntuRuntimeManager.startGateway() }
         return START_STICKY
     }
 
@@ -90,7 +101,7 @@ class HermesLinuxService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, HermesApp.CHANNEL_LINUX)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_hermes)
             .setContentTitle("Hermes Ubuntu Gateway aktif")
             .setContentText("$modeLabel • ${UbuntuConstants.GATEWAY_HOST}:${UbuntuConstants.GATEWAY_PORT}")
             .setOngoing(true)
@@ -120,7 +131,7 @@ class HermesLinuxService : Service() {
             val intent = Intent(context, HermesLinuxService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
     }
 }

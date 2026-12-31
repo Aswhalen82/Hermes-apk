@@ -55,7 +55,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,84 +75,123 @@ fun HermesLogo(
     modifier: Modifier = Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val secondaryAccent = primary.copy(alpha = 0.72f)
-    val bg = MaterialTheme.colorScheme.background
-    val glowColor = HermesTokens.colors.accentGlow
+    val ext = HermesTokens.colors
+    val highlight = ext.spectrumEnd
+    val bgTop = ext.cardElevated
+    val bgBottom = ext.codeBg
+    val glowColor = ext.accentGlow
+    val sparkColor = if (MaterialTheme.colorScheme.background.let { (it.red + it.green + it.blue) / 3f } > 0.5f) {
+        Color.White
+    } else {
+        Color(0xFFECFFFE)
+    }
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
+        val s = minOf(w, h) / 108f
         if (glow) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(glowColor, Color.Transparent),
-                    center = Offset(w * 0.5f, h * 0.5f),
-                    radius = w * 0.72f
+                    center = Offset(w * 0.5f, h * 0.48f),
+                    radius = w * 0.68f
                 ),
-                radius = w * 0.72f
+                radius = w * 0.68f
             )
         }
         drawCircle(
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF1A150D), Color(0xFF0E121A)),
+                colors = listOf(bgTop, bgBottom),
                 start = Offset(0f, 0f),
                 end = Offset(w, h)
             ),
-            radius = w * 0.44f
+            radius = w * 0.46f
         )
         drawCircle(
             brush = Brush.linearGradient(
-                colors = listOf(secondaryAccent.copy(alpha = 0.65f), primary.copy(alpha = 0.2f)),
+                colors = listOf(primary.copy(alpha = 0.55f), highlight.copy(alpha = 0.22f)),
                 start = Offset(0f, 0f),
                 end = Offset(w, h)
             ),
-            radius = w * 0.44f,
+            radius = w * 0.46f,
             style = Stroke(width = (w * 0.024f).coerceAtLeast(1f))
         )
+
         val leftWing = Path().apply {
-            moveTo(w * 0.41f, h * 0.44f)
-            lineTo(w * 0.19f, h * 0.31f)
-            lineTo(w * 0.26f, h * 0.44f)
-            lineTo(w * 0.21f, h * 0.49f)
-            lineTo(w * 0.38f, h * 0.53f)
+            moveTo(45.5f * s, 45.5f * s)
+            lineTo(24f * s, 32f * s)
+            cubicTo(29.5f * s, 42f * s, 35.5f * s, 47.5f * s, 44.2f * s, 50f * s)
+            close()
+        }
+        val leftFeather = Path().apply {
+            moveTo(43.8f * s, 52f * s)
+            lineTo(29.5f * s, 48.2f * s)
+            cubicTo(33.5f * s, 54.5f * s, 37.8f * s, 57.5f * s, 44.8f * s, 58.2f * s)
             close()
         }
         val rightWing = Path().apply {
-            moveTo(w * 0.59f, h * 0.44f)
-            lineTo(w * 0.81f, h * 0.31f)
-            lineTo(w * 0.74f, h * 0.44f)
-            lineTo(w * 0.79f, h * 0.49f)
-            lineTo(w * 0.62f, h * 0.53f)
+            moveTo(62.5f * s, 45.5f * s)
+            lineTo(84f * s, 32f * s)
+            cubicTo(78.5f * s, 42f * s, 72.5f * s, 47.5f * s, 63.8f * s, 50f * s)
             close()
         }
-        val body = Path().apply {
-            moveTo(w * 0.50f, h * 0.20f)
-            lineTo(w * 0.625f, h * 0.44f)
-            lineTo(w * 0.50f, h * 0.80f)
-            lineTo(w * 0.375f, h * 0.44f)
+        val rightFeather = Path().apply {
+            moveTo(64.2f * s, 52f * s)
+            lineTo(78.5f * s, 48.2f * s)
+            cubicTo(74.5f * s, 54.5f * s, 70.2f * s, 57.5f * s, 63.2f * s, 58.2f * s)
             close()
         }
-        val core = Path().apply {
-            moveTo(w * 0.50f, h * 0.365f)
-            lineTo(w * 0.545f, h * 0.45f)
-            lineTo(w * 0.50f, h * 0.545f)
-            lineTo(w * 0.455f, h * 0.45f)
+        val spire = Path().apply {
+            moveTo(54f * s, 23f * s)
+            lineTo(63.8f * s, 46f * s)
+            lineTo(54f * s, 85f * s)
+            lineTo(44.2f * s, 46f * s)
             close()
         }
-        drawPath(leftWing, color = secondaryAccent.copy(alpha = 0.92f))
-        drawPath(rightWing, color = secondaryAccent.copy(alpha = 0.92f))
+        val cutout = Path().apply {
+            moveTo(54f * s, 36f * s)
+            lineTo(58.4f * s, 46.5f * s)
+            lineTo(54f * s, 70f * s)
+            lineTo(49.6f * s, 46.5f * s)
+            close()
+        }
+        val spark = Path().apply {
+            moveTo(54f * s, 42f * s)
+            lineTo(56.5f * s, 46.5f * s)
+            lineTo(54f * s, 51f * s)
+            lineTo(51.5f * s, 46.5f * s)
+            close()
+        }
+
         drawPath(
-            body,
-            brush = Brush.verticalGradient(listOf(secondaryAccent, primary, Color(0xFFC07F19)))
+            leftWing,
+            brush = Brush.linearGradient(
+                listOf(highlight, primary),
+                start = Offset(24f * s, 32f * s),
+                end = Offset(46f * s, 50f * s)
+            )
         )
-        drawPath(core, color = bg)
-        drawLine(
-            color = Color(0xFFFFF4D6),
-            start = Offset(w * 0.50f, h * 0.42f),
-            end = Offset(w * 0.50f, h * 0.49f),
-            strokeWidth = (w * 0.036f).coerceAtLeast(1.2f),
-            cap = StrokeCap.Round
+        drawPath(leftFeather, color = primary.copy(alpha = 0.7f))
+        drawPath(
+            rightWing,
+            brush = Brush.linearGradient(
+                listOf(highlight, primary),
+                start = Offset(84f * s, 32f * s),
+                end = Offset(62f * s, 50f * s)
+            )
         )
+        drawPath(rightFeather, color = primary.copy(alpha = 0.7f))
+        drawPath(
+            spire,
+            brush = Brush.verticalGradient(
+                listOf(highlight, primary, primary.copy(alpha = 0.72f)),
+                startY = 23f * s,
+                endY = 85f * s
+            )
+        )
+        drawPath(cutout, color = bgBottom)
+        drawPath(spark, color = sparkColor)
     }
 }
 

@@ -210,7 +210,7 @@ fun SkillsScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(filteredHub, key = { it.slug }) { entry ->
+                        items(filteredHub, key = { "${it.category}/${it.slug}" }) { entry ->
                             val isInstalled = entry.slug in installedSlugs
                             val isBusy = installingSlug == entry.slug
                             Surface(

@@ -94,6 +94,7 @@ import com.hermes.nativeagent.MainActivity
 import com.hermes.nativeagent.data.model.AgentMode
 import com.hermes.nativeagent.data.model.ChatSession
 import com.hermes.nativeagent.data.model.WorkspacePaneTab
+import com.hermes.nativeagent.ui.components.HermesLogo
 import com.hermes.nativeagent.ui.components.VoiceController
 import com.hermes.nativeagent.ui.screens.AgentsScreen
 import com.hermes.nativeagent.ui.screens.AnalyticsScreen
@@ -469,30 +470,37 @@ private fun ControlCenterSidebar(
             .background(ext.drawerBg)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        // Header (`Hermes ●` + `AI Agent Control`)
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Header (`[logo] Hermes ●` + `AI Agent Control`)
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HermesLogo(size = 34.dp, glow = true)
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        text = "Hermes",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 21.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (online) ext.success else ext.warning)
+                    )
+                }
                 Text(
-                    text = "Hermes",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 23.sp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(if (online) ext.success else ext.warning)
+                    text = when {
+                        linuxState.gatewayHealthy -> "Ubuntu 24.04 • Live"
+                        settings.agentMode == AgentMode.REMOTE_GATEWAY -> "Remote Gateway"
+                        else -> "AI Agent Control"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = ext.textMuted
                 )
             }
-            Text(
-                text = when {
-                    linuxState.gatewayHealthy -> "Ubuntu 24.04 • Live"
-                    settings.agentMode == AgentMode.REMOTE_GATEWAY -> "Remote Gateway"
-                    else -> "AI Agent Control"
-                },
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                color = ext.textMuted
-            )
         }
 
         Spacer(Modifier.height(10.dp))

@@ -58,7 +58,7 @@ object HermesNotificationHelper {
         )
 
         val notif = NotificationCompat.Builder(context, HermesApp.CHANNEL_APPROVAL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_hermes)
             .setContentTitle("Izin diperlukan: ${request.toolName}")
             .setContentText(request.summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText("${request.summary}\n${request.argumentsJson.take(220)}"))
@@ -96,7 +96,7 @@ object HermesNotificationHelper {
         )
 
         val notif = NotificationCompat.Builder(context, HermesApp.CHANNEL_CRON)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_hermes)
             .setContentTitle("Hermes selesai • ${sessionTitle.take(36)}")
             .setContentText(clean)
             .setStyle(NotificationCompat.BigTextStyle().bigText(clean))

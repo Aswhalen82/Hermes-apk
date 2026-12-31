@@ -139,7 +139,7 @@ fun HistoryScreen(
                         Spacer(Modifier.height(6.dp))
                         Text("Cocok di isi pesan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
-                    items(ftsHits, key = { "fts_${it.second.id}" }) { (title, msg) ->
+                    items(ftsHits.distinctBy { it.second.id }, key = { "fts_${it.second.id}" }) { (title, msg) ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = ext.cardElevated,

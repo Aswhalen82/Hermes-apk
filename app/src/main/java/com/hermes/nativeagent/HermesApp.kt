@@ -82,7 +82,8 @@ class HermesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannels()
+        installCrashHandler()
+        runCatching { createNotificationChannels() }
 
         val hermesHome = File(filesDir, "hermes").apply { mkdirs() }
         workspaceDir = File(hermesHome, "workspace").apply { mkdirs() }
@@ -231,6 +232,33 @@ class HermesApp : Application() {
         )
     }
 
+    private fun installCrashHandler() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val report = formatCrashReport(
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    sdkInt = Build.VERSION.SDK_INT,
+                    device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                    threadName = thread.name,
+                    throwable = throwable
+                )
+                File(filesDir, CRASH_LOG_FILE).writeText(report, Charsets.UTF_8)
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    fun readLastCrashLog(): String? = runCatching {
+        val f = File(filesDir, CRASH_LOG_FILE)
+        if (!f.exists() || f.length() == 0L) null else f.readText(Charsets.UTF_8).take(MAX_CRASH_LOG_CHARS)
+    }.getOrNull()
+
+    fun clearLastCrashLog() {
+        runCatching { File(filesDir, CRASH_LOG_FILE).delete() }
+    }
+
     private fun resolveActiveEndpoints(): List<ActiveEndpoint> {
         val current = settingsRepository.current
         if (current.agentMode == AgentMode.REMOTE_GATEWAY) {
@@ -289,5 +317,31 @@ class HermesApp : Application() {
         const val CHANNEL_CRON = "hermes_cron_channel"
         const val CHANNEL_APPROVAL = "hermes_approval_channel"
         const val CHANNEL_LINUX = "hermes_linux_channel"
+        const val CRASH_LOG_FILE = "last_crash.txt"
+        const val MAX_CRASH_LOG_CHARS = 8000
+
+        internal fun formatCrashReport(
+            versionName: String,
+            versionCode: Int,
+            sdkInt: Int,
+            device: String,
+            threadName: String,
+            throwable: Throwable,
+            timestampMs: Long = System.currentTimeMillis()
+        ): String {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", java.util.Locale.US)
+            val trace = runCatching { android.util.Log.getStackTraceString(throwable) }
+                .getOrNull()
+                .orEmpty()
+                .ifBlank { throwable.stackTraceToString() }
+            return buildString {
+                appendLine("Hermes Native v$versionName ($versionCode)")
+                appendLine("Time: ${fmt.format(java.util.Date(timestampMs))}")
+                appendLine("Device: $device (Android SDK $sdkInt)")
+                appendLine("Thread: $threadName")
+                appendLine()
+                append(trace)
+            }.take(MAX_CRASH_LOG_CHARS)
+        }
     }
 }

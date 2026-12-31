@@ -1,36 +1,70 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Obsidian circular badge -->
+    <!-- Left primary wing blade (kept strictly inside 66dp safe zone) -->
+    <path android:pathData="M45.5,45.5 L26.5,33.5 C31,42.5 36,47.5 44.2,50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="33"
+                android:endX="46"
+                android:endY="50">
+                <item android:color="#B2E1FF" android:offset="0" />
+                <item android:color="#80D5D2" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Left secondary feather -->
     <path
-        android:fillColor="#0E1218"
-        android:pathData="M0,0h108v108h-108z" />
-    <!-- Subtle outer amber ring -->
+        android:fillColor="#B380D5D2"
+        android:pathData="M43.8,51.5 L31.2,48.2 C34.5,54.2 38.2,57.2 44.8,57.8 Z" />
+
+    <!-- Right primary wing blade -->
+    <path android:pathData="M62.5,45.5 L81.5,33.5 C77,42.5 72,47.5 63.8,50 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="82"
+                android:startY="33"
+                android:endX="62"
+                android:endY="50">
+                <item android:color="#B2E1FF" android:offset="0" />
+                <item android:color="#80D5D2" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Right secondary feather -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#3DE5A93C"
-        android:strokeWidth="1.5"
-        android:pathData="M54,14 A40,40 0 1,1 53.99,14 Z" />
-    <!-- Geometric Hermes winged diamond emblem -->
+        android:fillColor="#B380D5D2"
+        android:pathData="M64.2,51.5 L76.8,48.2 C73.5,54.2 69.8,57.2 63.2,57.8 Z" />
+
+    <!-- Central geometric Hermes diamond-spire -->
+    <path android:pathData="M54,26 L63.5,46 L54,82 L44.5,46 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="26"
+                android:endX="54"
+                android:endY="82">
+                <item android:color="#DDF9F8" android:offset="0" />
+                <item android:color="#80D5D2" android:offset="0.45" />
+                <item android:color="#4BA3C7" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Recessed obsidian spine cutout -->
     <path
-        android:fillColor="#E5A93C"
-        android:pathData="M54,28 L66,46 L54,80 L42,46 Z" />
-    <!-- Left stylized wing -->
+        android:fillColor="#0E171A"
+        android:pathData="M54,36.5 L58.2,46.5 L54,69 L49.8,46.5 Z" />
+
+    <!-- Luminous central energy spark -->
     <path
-        android:fillColor="#F4C970"
-        android:pathData="M43,45 L24,35 L30,45 L26,48 L39,52 Z" />
-    <!-- Right stylized wing -->
-    <path
-        android:fillColor="#F4C970"
-        android:pathData="M65,45 L84,35 L78,45 L82,48 L69,52 Z" />
-    <!-- Inner dark staff spark -->
-    <path
-        android:fillColor="#0E1218"
-        android:pathData="M54,37 L58.5,47 L54,67 L49.5,47 Z" />
-    <!-- Center glowing core -->
-    <path
-        android:fillColor="#FFF1D0"
-        android:pathData="M54,43 L56.2,47 L54,51 L51.8,47 Z" />
+        android:fillColor="#ECFFFE"
+        android:pathData="M54,42.2 L56.4,46.5 L54,50.8 L51.6,46.5 Z" />
 </vector>

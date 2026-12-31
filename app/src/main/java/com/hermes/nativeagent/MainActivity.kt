@@ -101,19 +101,25 @@ class MainActivity : ComponentActivity() {
     private fun maybeAutostartLinux() {
         val app = application as? HermesApp ?: return
         if (app.settingsRepository.current.linuxAutostart) {
-            val st = app.ubuntuRuntimeManager.state.value
-            if (st.hermesInstalled && !st.gatewayRunning) {
-                viewModel.startLinuxGateway()
+            window.decorView.post {
+                runCatching {
+                    val st = app.ubuntuRuntimeManager.state.value
+                    if (st.hermesInstalled && !st.gatewayRunning) {
+                        viewModel.startLinuxGateway()
+                    }
+                }
             }
         }
     }
 
     private fun maybeRequestNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 

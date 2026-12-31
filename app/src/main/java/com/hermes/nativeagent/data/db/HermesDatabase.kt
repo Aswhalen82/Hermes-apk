@@ -25,8 +25,8 @@ class HermesDatabase(context: Context) :
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
-        db.enableWriteAheadLogging()
-        db.setForeignKeyConstraintsEnabled(true)
+        runCatching { db.enableWriteAheadLogging() }
+        runCatching { db.setForeignKeyConstraintsEnabled(true) }
     }
 
     override fun onCreate(db: SQLiteDatabase) {

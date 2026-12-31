@@ -139,14 +139,14 @@ class CronWorker(
         ) {
             return
         }
-        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val notification = NotificationCompat.Builder(applicationContext, HermesApp.CHANNEL_CRON)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_hermes)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .build()
-        nm.notify(title.hashCode(), notification)
+        runCatching { nm.notify(title.hashCode(), notification) }
     }
 }

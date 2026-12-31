@@ -127,27 +127,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var activeRunJob: Job? = null
 
     init {
-        refreshAll()
-        val existing = _sessions.value.firstOrNull()
+        val initialSessions = runCatching { db.listSessions() }.getOrDefault(emptyList())
+        _sessions.value = initialSessions
+        _providers.value = runCatching { db.listProviders() }.getOrDefault(emptyList())
+        _mcpServers.value = runCatching { db.listMcpServers() }.getOrDefault(emptyList())
+        _cronJobs.value = runCatching { db.listCronJobs() }.getOrDefault(emptyList())
+
+        val existing = initialSessions.firstOrNull()
         if (existing != null) {
             selectSession(existing.id)
         } else {
-            createNewSession()
+            runCatching { createNewSession() }
         }
-        // Re-sync enabled MCP servers silently on startup
-        viewModelScope.launch { syncAllEnabledMcp(silent = true) }
+
+        // Move disk walks, memory/skill scans, and MCP sync off the main thread for fast frame #1
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            refreshAll()
+            syncAllEnabledMcp(silent = true)
+        }
     }
 
     fun refreshAll() {
-        _sessions.value = db.listSessions()
-        _providers.value = db.listProviders()
-        _memoryDocs.value = app.memoryManager.listDocuments()
-        _skills.value = app.skillManager.listSkills()
-        _mcpServers.value = db.listMcpServers()
-        _cronJobs.value = db.listCronJobs()
-        app.inboxStore.reload()
-        refreshLibrary()
-        refreshWorkspaceFiles()
+        runCatching { _sessions.value = db.listSessions() }
+        runCatching { _providers.value = db.listProviders() }
+        runCatching { _memoryDocs.value = app.memoryManager.listDocuments() }
+        runCatching { _skills.value = app.skillManager.listSkills() }
+        runCatching { _mcpServers.value = db.listMcpServers() }
+        runCatching { _cronJobs.value = db.listCronJobs() }
+        runCatching { app.inboxStore.reload() }
+        runCatching { refreshLibrary() }
+        runCatching { refreshWorkspaceFiles() }
     }
 
     fun hasConfiguredBackend(): Boolean {
@@ -1314,7 +1323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "5.0.0")
+            put("version", "5.1.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))
@@ -1749,6 +1758,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             topModels = modelCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value },
             topTools = toolCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value }
         )
+    }
+
+    fun readLastCrashLog(): String? = app.readLastCrashLog()
+
+    fun clearLastCrashLog() {
+        app.clearLastCrashLog()
+        showToast("Crash log dihapus.")
     }
 
     fun showToast(msg: String) {
