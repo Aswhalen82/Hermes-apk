@@ -172,6 +172,7 @@ fun CommandPaletteDialog(
             NavDest.SKILLS to ("Skills & Browse Hub" to Icons.Rounded.AutoAwesome),
             NavDest.MODELS to ("Models & Providers" to Icons.Rounded.Psychology),
             NavDest.CAPABILITIES to ("Memory & MCP" to Icons.Rounded.AutoAwesome),
+            NavDest.AGENT_HUB to ("Agent Hub (DSH, OpenCode, Claude, Codex, Gemini)" to Icons.Rounded.Terminal),
             NavDest.LINUX to ("Gateway & Ubuntu 24.04" to Icons.Rounded.Terminal),
             NavDest.LOGS to ("Logs" to Icons.Rounded.Terminal),
             NavDest.PROCESSES to ("Processes" to Icons.Rounded.Terminal),

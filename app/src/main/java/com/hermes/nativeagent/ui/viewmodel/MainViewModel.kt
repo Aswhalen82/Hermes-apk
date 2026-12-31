@@ -134,6 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val linuxState = app.ubuntuRuntimeManager.state
     val linuxLogs = app.ubuntuRuntimeManager.logs
+    val externalAgents = app.ubuntuRuntimeManager.externalAgents
 
     private val _updateInfo = MutableStateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?>(null)
     val updateInfo: StateFlow<com.hermes.nativeagent.core.update.ReleaseUpdateInfo?> = _updateInfo.asStateFlow()
@@ -892,7 +893,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         baseUrl: String,
         model: String,
         apiKeyInput: String,
-        supportsTools: Boolean
+        supportsTools: Boolean,
+        promotePrimary: Boolean = false
     ) {
         val id = existingId ?: UUID.randomUUID().toString()
         val keyRef = "provider_key_$id"
@@ -901,11 +903,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val current = _providers.value
         val existing = current.firstOrNull { it.id == id }
+        val normalizedUrl = com.hermes.nativeagent.core.linux.UbuntuProviderConfigBuilder.normalizeBaseUrl(baseUrl)
         val config = ProviderConfig(
             id = id,
             name = name.trim().ifBlank { "Provider" },
             dialect = dialect,
-            baseUrl = baseUrl.trim(),
+            baseUrl = normalizedUrl.ifBlank { baseUrl.trim() },
             model = model.trim(),
             apiKeyRef = if (apiKeyInput.isNotBlank() || existing?.apiKeyRef?.isNotBlank() == true) keyRef else "",
             priority = existing?.priority ?: current.size,
@@ -914,7 +917,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         db.upsertProvider(config)
         _providers.value = db.listProviders()
-        showToast("Provider '${config.name}' disimpan.")
+        if (promotePrimary || current.isEmpty()) {
+            promoteProviderPrimary(config)
+        } else if (linuxState.value.rootfsInstalled && config.priority == 0) {
+            app.ubuntuRuntimeManager.syncProviderToUbuntu(silent = true)
+        }
+        val extra = if (linuxState.value.rootfsInstalled) " (disinkronkan ke Ubuntu)" else ""
+        showToast("Provider '${config.name}' disimpan$extra.")
     }
 
     fun toggleProvider(provider: ProviderConfig) {
@@ -1004,6 +1013,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isBlank()) return
         db.upsertProvider(provider.copy(model = clean))
         _providers.value = db.listProviders()
+        if (linuxState.value.rootfsInstalled && provider.priority == 0) {
+            app.ubuntuRuntimeManager.syncProviderToUbuntu(silent = true)
+        }
         showToast("Model ${provider.name} diubah ke $clean")
     }
 
@@ -1013,6 +1025,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ordered.add(0, provider.copy(enabled = true))
             ordered.forEachIndexed { idx, p -> db.upsertProvider(p.copy(priority = idx)) }
             _providers.value = db.listProviders()
+            if (linuxState.value.rootfsInstalled) {
+                app.ubuntuRuntimeManager.syncProviderToUbuntu(silent = true)
+            }
             showToast("Provider aktif: ${provider.name}")
         }
     }
@@ -1276,10 +1291,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearLinuxLogs() = app.ubuntuRuntimeManager.clearLogs()
     fun cancelLinuxTask() = app.ubuntuRuntimeManager.cancelActiveTask()
     fun resetLinuxRootfs() = app.ubuntuRuntimeManager.resetRootfs()
+    fun restartLinuxGateway() {
+        app.ubuntuRuntimeManager.restartGateway()
+        showToast("Memulai ulang Ubuntu Hermes Gateway...")
+    }
+    fun syncProviderToUbuntu(silent: Boolean = false) {
+        app.ubuntuRuntimeManager.syncProviderToUbuntu(silent = silent) { _, msg ->
+            if (!silent) showToast(msg)
+        }
+    }
+    fun probeExternalAgents() = app.ubuntuRuntimeManager.probeExternalAgents()
+    fun ensureNode22InUbuntu() = app.ubuntuRuntimeManager.ensureNode22()
+    fun installExternalAgent(id: String) = app.ubuntuRuntimeManager.installOrUpdateAgent(id, isUpdate = false)
+    fun updateExternalAgent(id: String) = app.ubuntuRuntimeManager.installOrUpdateAgent(id, isUpdate = true)
+    fun uninstallExternalAgent(id: String) = app.ubuntuRuntimeManager.uninstallAgent(id)
+    fun startDshWeb() = app.ubuntuRuntimeManager.startDshWeb()
+    fun stopDshWeb() = app.ubuntuRuntimeManager.stopDshWeb()
 
     fun connectChatToUbuntuGateway() {
         val key = app.ubuntuRuntimeManager.ensureApiServerKey()
         vault.putSecret(SettingsRepository.KEY_REMOTE_GATEWAY_TOKEN, key)
+        if (linuxState.value.rootfsInstalled) {
+            app.ubuntuRuntimeManager.syncProviderToUbuntu(silent = true)
+        }
         app.settingsRepository.update {
             it.copy(
                 agentMode = AgentMode.REMOTE_GATEWAY,
@@ -1345,7 +1379,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "5.2.2")
+            put("version", "5.3.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))

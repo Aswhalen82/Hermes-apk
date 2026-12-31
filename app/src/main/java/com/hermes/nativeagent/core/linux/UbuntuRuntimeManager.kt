@@ -61,6 +61,10 @@ data class LinuxRuntimeState(
     val progressPct: Int = 0,
     val prootNoSeccomp: Boolean = false,
     val hasApiKey: Boolean = false,
+    val nodeVersion: String = "",
+    val syncedProviderSummary: String = "",
+    val syncedProviderHasKey: Boolean = false,
+    val dshWebRunning: Boolean = false,
     val lastError: String? = null
 )
 
@@ -82,6 +86,8 @@ object UbuntuConstants {
     val SCRIPT_NAMES = listOf(
         "bootstrap-env.sh",
         "install-hermes.sh",
+        "sync-provider.sh",
+        "manage-agent.sh",
         "start-gateway.sh",
         "stop-gateway.sh",
         "update-hermes.sh"
@@ -90,6 +96,7 @@ object UbuntuConstants {
 
 /**
  * Manages a real Ubuntu 24.04.5 LTS ARM64 runtime executing upstream NousResearch/hermes-agent
+ * plus optional CLI/WebUI coding agents (DSH, OpenCode, Claude Code, Codex, Gemini CLI, Aider)
  * either via bundled PRoot (non-root, zero Termux required) or native chroot (rooted devices).
  */
 class UbuntuRuntimeManager(
@@ -109,12 +116,21 @@ class UbuntuRuntimeManager(
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs: StateFlow<List<String>> = _logs.asStateFlow()
 
+    private val _externalAgents = MutableStateFlow(
+        ExternalAgentCatalog.all.associate { it.id to ExternalAgentStatus(id = it.id) }
+    )
+    val externalAgents: StateFlow<Map<String, ExternalAgentStatus>> = _externalAgents.asStateFlow()
+
     @Volatile
     private var activeProcess: Process? = null
     @Volatile
     private var gatewayProcess: Process? = null
     @Volatile
+    private var dshWebProcess: Process? = null
+    @Volatile
     private var lastDiagnosticError: String? = null
+    @Volatile
+    private var cachedSecrets: Set<String> = emptySet()
     private var healthPollJob: Job? = null
 
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -175,6 +191,13 @@ class UbuntuRuntimeManager(
 
         val gwRunning = gatewayProcess?.isAlive == true || _state.value.gatewayHealthy
 
+        val (syncedSummary, syncedHasKey) = if (s.linuxRuntimeMode == LinuxRuntimeMode.PROOT) {
+            readSyncedProviderMarker(File(rootPath, "root/.hermes/.synced_provider"))
+        } else {
+            _state.value.syncedProviderSummary to _state.value.syncedProviderHasKey
+        }
+        val dshRunning = dshWebProcess?.isAlive == true
+
         _state.update {
             it.copy(
                 mode = s.linuxRuntimeMode,
@@ -187,9 +210,36 @@ class UbuntuRuntimeManager(
                 hermesInstalled = hermesOk,
                 gatewayRunning = gwRunning,
                 prootNoSeccomp = s.prootNoSeccomp,
-                hasApiKey = hasKey
+                hasApiKey = hasKey,
+                syncedProviderSummary = syncedSummary,
+                syncedProviderHasKey = syncedHasKey,
+                dshWebRunning = dshRunning
             )
         }
+    }
+
+    private fun readSyncedProviderMarker(file: File): Pair<String, Boolean> {
+        if (!file.exists()) return "" to false
+        return runCatching {
+            val kv = file.readLines().mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) null else line.substring(0, idx).trim() to line.substring(idx + 1).trim()
+            }.toMap()
+            val slug = kv["slug"].orEmpty()
+            val model = kv["model"].orEmpty()
+            val base = kv["base_url"].orEmpty()
+            val hasKey = kv["has_key"] == "1"
+            if (slug.isBlank() && model.isBlank() && base.isBlank()) {
+                "" to hasKey
+            } else {
+                val summary = buildString {
+                    append(slug.ifBlank { "custom" })
+                    if (model.isNotBlank()) append(" • ").append(model)
+                    if (base.isNotBlank()) append(" @ ").append(base)
+                }
+                summary to hasKey
+            }
+        }.getOrDefault("" to false)
     }
 
     private fun probeChrootMarkers(rootPath: String): Triple<Boolean, Boolean, Boolean> {
@@ -385,7 +435,280 @@ class UbuntuRuntimeManager(
         healthPollJob?.cancel()
         gatewayProcess?.destroyForcibly()
         gatewayProcess = null
-        _state.update { it.copy(gatewayRunning = false, gatewayHealthy = false, gatewaySummary = "Dihentikan") }
+        dshWebProcess?.destroyForcibly()
+        dshWebProcess = null
+        _state.update {
+            it.copy(
+                gatewayRunning = false,
+                gatewayHealthy = false,
+                gatewaySummary = "Dihentikan",
+                dshWebRunning = false
+            )
+        }
+    }
+
+    fun restartGateway() {
+        scope.launch {
+            stopGatewayAndWait()
+            if (_state.value.rootfsInstalled) {
+                runCatching {
+                    stageScriptsToRootfs()
+                    runInsideLinux("bash /root/.hermes-android/scripts/stop-gateway.sh", emptyMap())
+                }
+            }
+            delay(500)
+            startGatewayInternal()
+        }
+    }
+
+    fun syncProviderToUbuntu(silent: Boolean = false, onDone: ((Boolean, String) -> Unit)? = null) {
+        scope.launch {
+            refreshStatus()
+            if (!_state.value.rootfsInstalled) {
+                val msg = "Ubuntu rootfs belum terpasang. Pasang di menu Gateway & Ubuntu terlebih dahulu."
+                if (!silent) appendLog("INFO: $msg")
+                onDone?.invoke(false, msg)
+                return@launch
+            }
+            val (provider, key) = primaryProviderSupplier()
+            if (provider == null) {
+                val msg = "Belum ada provider aktif untuk disinkronkan."
+                if (!silent) appendLog("INFO: $msg")
+                onDone?.invoke(false, msg)
+                return@launch
+            }
+            if (!silent && _state.value.busy) {
+                val msg = "Runtime Ubuntu sedang sibuk. Coba lagi sebentar."
+                onDone?.invoke(false, msg)
+                return@launch
+            }
+            stageScriptsToRootfs()
+            val env = buildHermesEnv(includeProvider = true)
+            val summary = UbuntuProviderConfigBuilder.describeSyncTarget(provider)
+            if (!silent) beginTask("Menyinkronkan provider ke Ubuntu...", 50)
+            val code = runInsideLinux(
+                command = "bash /root/.hermes-android/scripts/sync-provider.sh",
+                extraEnv = env
+            )
+            refreshStatus()
+            if (code == 0) {
+                val note = if (_state.value.gatewayRunning) {
+                    "Tersinkron ($summary). Restart Gateway agar perubahan aktif."
+                } else {
+                    "Tersinkron ke Ubuntu ($summary)."
+                }
+                _state.update {
+                    it.copy(
+                        syncedProviderSummary = summary,
+                        syncedProviderHasKey = key.isNotBlank()
+                    )
+                }
+                if (!silent) finishTask(note)
+                onDone?.invoke(true, note)
+            } else {
+                val msg = "Gagal sinkron provider (exit=$code)."
+                if (!silent) failTask(msg)
+                onDone?.invoke(false, msg)
+            }
+        }
+    }
+
+    fun probeExternalAgents() {
+        scope.launch {
+            refreshStatus()
+            if (!_state.value.rootfsInstalled) return@launch
+            stageScriptsToRootfs()
+            val pb = buildProcessBuilder(
+                command = "bash /root/.hermes-android/scripts/manage-agent.sh probe",
+                extraEnv = buildDnsEnv()
+            )
+            runCatching {
+                val proc = pb.redirectErrorStream(true).start()
+                val out = proc.inputStream.bufferedReader().readLines()
+                proc.waitFor(20, TimeUnit.SECONDS)
+                var nodeVer = ""
+                var dshWeb = dshWebProcess?.isAlive == true
+                val nextMap = _externalAgents.value.toMutableMap()
+                out.forEach { raw ->
+                    val line = raw.trim()
+                    when {
+                        line.startsWith("NODE|") -> {
+                            val v = line.removePrefix("NODE|").trim()
+                            nodeVer = if (v == "missing") "" else v
+                        }
+                        line.startsWith("WEB|dsh|") -> {
+                            if (line.endsWith("|1")) dshWeb = true
+                        }
+                        line.startsWith("AGENT|") -> {
+                            val parts = line.split('|')
+                            if (parts.size >= 4) {
+                                val id = parts[1]
+                                val installed = parts[2] == "1"
+                                val ver = parts[3].trim()
+                                val prev = nextMap[id] ?: ExternalAgentStatus(id = id)
+                                nextMap[id] = prev.copy(
+                                    installed = installed,
+                                    version = ver,
+                                    webRunning = if (id == "dsh") dshWeb else prev.webRunning
+                                )
+                            }
+                        }
+                    }
+                }
+                _externalAgents.value = nextMap
+                _state.update { it.copy(nodeVersion = nodeVer, dshWebRunning = dshWeb) }
+            }.onFailure { err ->
+                appendLog("INFO: Probe agent hub gagal: ${err.message}")
+            }
+        }
+    }
+
+    fun ensureNode22() {
+        if (_state.value.busy) return
+        scope.launch {
+            if (!_state.value.rootfsInstalled) {
+                failTask("Ubuntu rootfs belum terpasang (jalankan setup di Gateway & Ubuntu).")
+                return@launch
+            }
+            beginTask("Memasang Node.js 22 LTS di Ubuntu...", 30)
+            stageScriptsToRootfs()
+            val code = runInsideLinux(
+                command = "bash /root/.hermes-android/scripts/manage-agent.sh ensure-node",
+                extraEnv = buildDnsEnv()
+            )
+            if (code == 0) {
+                finishTask("Node.js 22 LTS siap digunakan!")
+                probeExternalAgents()
+            } else {
+                failTask("Gagal memasang Node.js 22 (exit=$code).")
+            }
+        }
+    }
+
+    fun installOrUpdateAgent(id: String, isUpdate: Boolean = false) {
+        if (_state.value.busy) return
+        val spec = ExternalAgentCatalog.findById(id) ?: return
+        scope.launch {
+            if (!_state.value.rootfsInstalled) {
+                failTask("Ubuntu rootfs belum terpasang. Siapkan Ubuntu 24.04 terlebih dahulu.")
+                return@launch
+            }
+            val verb = if (isUpdate) "Memperbarui" else "Memasang"
+            beginTask("$verb ${spec.name}...", 25)
+            setAgentBusy(id, true)
+            stageScriptsToRootfs()
+            val action = if (isUpdate) "update" else "install"
+            val code = runInsideLinux(
+                command = "bash /root/.hermes-android/scripts/manage-agent.sh $action ${shellQuote(id)}",
+                extraEnv = buildHermesEnv(includeProvider = true)
+            )
+            setAgentBusy(id, false)
+            if (code == 0) {
+                finishTask("${spec.name} berhasil ${if (isUpdate) "diperbarui" else "dipasang"}!")
+                probeExternalAgents()
+            } else {
+                val detail = lastDiagnosticError?.let { ": $it" }.orEmpty()
+                failTask("Gagal $verb ${spec.name} (exit=$code)$detail")
+            }
+        }
+    }
+
+    fun uninstallAgent(id: String) {
+        if (_state.value.busy) return
+        val spec = ExternalAgentCatalog.findById(id) ?: return
+        scope.launch {
+            if (!_state.value.rootfsInstalled) return@launch
+            beginTask("Menghapus ${spec.name}...", 40)
+            setAgentBusy(id, true)
+            if (id == "dsh") stopDshWebInternal()
+            stageScriptsToRootfs()
+            val code = runInsideLinux(
+                command = "bash /root/.hermes-android/scripts/manage-agent.sh uninstall ${shellQuote(id)}",
+                extraEnv = emptyMap()
+            )
+            setAgentBusy(id, false)
+            if (code == 0) {
+                finishTask("${spec.name} dihapus.")
+                probeExternalAgents()
+            } else {
+                failTask("Gagal menghapus ${spec.name} (exit=$code).")
+            }
+        }
+    }
+
+    fun startDshWeb() {
+        scope.launch {
+            if (dshWebProcess?.isAlive == true) {
+                appendLog("DSH Web UI sudah berjalan di ${ExternalAgentCatalog.DSH_WEB_URL}")
+                return@launch
+            }
+            if (!_state.value.rootfsInstalled) {
+                failTask("Ubuntu rootfs belum terpasang.")
+                return@launch
+            }
+            stageScriptsToRootfs()
+            appendLog("Memulai DeepSeek Harness Web UI di ${ExternalAgentCatalog.DSH_WEB_URL} ...")
+            runCatching {
+                val pb = buildProcessBuilder(
+                    command = "bash /root/.hermes-android/scripts/manage-agent.sh start-dsh-web",
+                    extraEnv = buildHermesEnv(includeProvider = true)
+                )
+                val proc = pb.redirectErrorStream(true).start()
+                dshWebProcess = proc
+                _state.update { it.copy(dshWebRunning = true) }
+                updateDshWebFlag(true)
+                scope.launch {
+                    runCatching {
+                        proc.inputStream.bufferedReader().forEachLine { line -> appendLog("[dsh] $line") }
+                    }
+                    runCatching { proc.waitFor() }
+                    if (dshWebProcess === proc) dshWebProcess = null
+                    _state.update { it.copy(dshWebRunning = false) }
+                    updateDshWebFlag(false)
+                    appendLog("[dsh] DSH Web UI berhenti.")
+                }
+            }.onFailure { err ->
+                dshWebProcess = null
+                _state.update { it.copy(dshWebRunning = false) }
+                updateDshWebFlag(false)
+                appendLog("ERROR memulai DSH Web UI: ${err.message}")
+            }
+        }
+    }
+
+    fun stopDshWeb() {
+        scope.launch { stopDshWebInternal() }
+    }
+
+    private suspend fun stopDshWebInternal() {
+        dshWebProcess?.let { proc ->
+            proc.destroy()
+            delay(800)
+            if (proc.isAlive) proc.destroyForcibly()
+        }
+        dshWebProcess = null
+        if (_state.value.rootfsInstalled) {
+            runCatching {
+                stageScriptsToRootfs()
+                runInsideLinux("bash /root/.hermes-android/scripts/manage-agent.sh stop-dsh-web", emptyMap())
+            }
+        }
+        _state.update { it.copy(dshWebRunning = false) }
+        updateDshWebFlag(false)
+    }
+
+    private fun setAgentBusy(id: String, busy: Boolean) {
+        _externalAgents.update { current ->
+            val prev = current[id] ?: ExternalAgentStatus(id = id)
+            current + (id to prev.copy(busy = busy))
+        }
+    }
+
+    private fun updateDshWebFlag(running: Boolean) {
+        _externalAgents.update { current ->
+            val prev = current["dsh"] ?: ExternalAgentStatus(id = "dsh")
+            current + ("dsh" to prev.copy(webRunning = running))
+        }
     }
 
     private suspend fun doInstallRootfs(): Boolean = withContext(Dispatchers.IO) {
@@ -739,17 +1062,15 @@ class UbuntuRuntimeManager(
         map["API_SERVER_KEY"] = apiKey
         map["API_SERVER_HOST"] = UbuntuConstants.GATEWAY_HOST
         map["API_SERVER_PORT"] = UbuntuConstants.GATEWAY_PORT.toString()
+        val secrets = mutableSetOf(apiKey)
         if (includeProvider) {
             val (provider, key) = primaryProviderSupplier()
-            if (provider != null && key.isNotBlank()) {
-                val envName = providerEnvVar(provider)
-                if (envName != null) {
-                    map["HERMES_ANDROID_PROVIDER_ENV"] = envName
-                    map["HERMES_ANDROID_PROVIDER_KEY"] = key
-                    map[envName] = key
-                }
+            if (provider != null) {
+                map.putAll(UbuntuProviderConfigBuilder.buildEnvOverrides(provider, key))
+                if (key.isNotBlank()) secrets += key
             }
         }
+        cachedSecrets = secrets
         val proxy = sanitizeHttpProxy(settingsRepository.current.linuxHttpProxy)
         if (proxy.isNotEmpty()) {
             map["HTTP_PROXY"] = proxy
@@ -838,11 +1159,13 @@ class UbuntuRuntimeManager(
     fun appendLog(rawLine: String) {
         val line = rawLine.trimEnd('\r', '\n')
         if (line.isEmpty()) return
-        // Avoid accidentally echoing generated API key in logs
-        val secret = vault.getSecret(SettingsRepository.KEY_LINUX_API_SERVER_KEY)
-        val sanitized = if (secret.length >= 16 && line.contains(secret)) {
-            line.replace(secret, "••••••••")
-        } else line
+        // Avoid accidentally echoing generated API server key or provider API keys in logs
+        val secrets = buildList {
+            val apiServer = vault.getSecret(SettingsRepository.KEY_LINUX_API_SERVER_KEY)
+            if (apiServer.isNotBlank()) add(apiServer)
+            addAll(cachedSecrets)
+        }
+        val sanitized = UbuntuProviderConfigBuilder.redactSecrets(line, secrets)
         val stamped = "[${timeFmt.format(Date())}] $sanitized"
         _logs.update { current ->
             if (current.size >= UbuntuConstants.MAX_LOG_LINES) {
@@ -922,21 +1245,8 @@ class UbuntuRuntimeManager(
             return clean.startsWith("/data/local/") && !clean.contains("..")
         }
 
-        fun providerEnvVar(provider: ProviderConfig): String? {
-            val url = provider.baseUrl.lowercase()
-            val name = provider.name.lowercase()
-            return when {
-                "openrouter.ai" in url || "openrouter" in name -> "OPENROUTER_API_KEY"
-                "nousresearch.com" in url || "nous" in name -> "NOUS_API_KEY"
-                "anthropic.com" in url || provider.dialect == ApiDialect.ANTHROPIC_MESSAGES -> "ANTHROPIC_API_KEY"
-                "openai.com" in url -> "OPENAI_API_KEY"
-                "generativelanguage.googleapis.com" in url || "gemini" in name -> "GEMINI_API_KEY"
-                "groq.com" in url -> "GROQ_API_KEY"
-                "deepseek.com" in url -> "DEEPSEEK_API_KEY"
-                "mistral.ai" in url -> "MISTRAL_API_KEY"
-                else -> "OPENAI_API_KEY"
-            }
-        }
+        fun providerEnvVar(provider: ProviderConfig): String? =
+            UbuntuProviderConfigBuilder.resolveEnvKeyName(provider)
 
         fun buildProotCommand(
             nativeLibDir: String,

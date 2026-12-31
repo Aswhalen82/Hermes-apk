@@ -30,10 +30,14 @@ if [ -n "${HERMES_ANDROID_DNS_SERVERS:-}" ] || [ ! -s /etc/resolv.conf ]; then
   chmod 644 /etc/resolv.conf || true
 fi
 
+if [ -f /root/.hermes-android/scripts/sync-provider.sh ] && { [ -n "${HERMES_ANDROID_PROVIDER_SLUG:-}" ] || [ -n "${HERMES_ANDROID_PROVIDER_KEY:-}" ] || [ -n "${HERMES_ANDROID_API_KEY:-}" ]; }; then
+  bash /root/.hermes-android/scripts/sync-provider.sh || true
+fi
+
 if [ -f "$ENV_FILE" ]; then
   set -a
   # shellcheck disable=SC1090
-  source "$ENV_FILE"
+  source "$ENV_FILE" || true
   set +a
 fi
 

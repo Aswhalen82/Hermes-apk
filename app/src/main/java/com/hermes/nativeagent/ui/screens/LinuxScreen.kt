@@ -89,11 +89,14 @@ fun LinuxScreen(
     viewModel: MainViewModel,
     onOpenChat: () -> Unit,
     onOpenSidebar: (() -> Unit)? = null,
-    onOpenPalette: (() -> Unit)? = null
+    onOpenPalette: (() -> Unit)? = null,
+    onOpenAgentHub: (() -> Unit)? = null,
+    onOpenModels: (() -> Unit)? = null
 ) {
     val state by viewModel.linuxState.collectAsState()
     val logs by viewModel.linuxLogs.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val providers by viewModel.providers.collectAsState()
     val ext = HermesTokens.colors
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -122,7 +125,7 @@ fun LinuxScreen(
         topBar = {
             com.hermes.nativeagent.ui.components.PortalPageHeader(
                 title = "Runtime Ubuntu",
-                subtitle = "NousResearch/hermes-agent asli (PRoot / chroot ARM64)",
+                subtitle = "Hermes Agent asli + Multi-Agent Hub (PRoot / chroot ARM64)",
                 onOpenSidebar = onOpenSidebar,
                 onOpenPalette = onOpenPalette,
                 actions = {
@@ -138,56 +141,132 @@ fun LinuxScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Hardware & Status Overview
+            // 1. Hardware & Status Overview Hero Card
             item {
-                LinuxCard("Status Perangkat & Runtime") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                val primaryColor = MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = ext.cardElevated,
+                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(primaryColor.copy(alpha = 0.12f), androidx.compose.ui.graphics.Color.Transparent)
+                                )
+                            )
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StatusChip(
-                            label = if (state.abiSupported) "ARM64 ✓" else "ABI: ${state.primaryAbi}",
-                            ok = state.abiSupported
-                        )
-                        StatusChip(
-                            label = "Ruang: $freeGb",
-                            ok = !lowDisk
-                        )
-                        StatusChip(
-                            label = if (state.gatewayHealthy) "Gateway Aktif" else "Gateway Mati",
-                            ok = state.gatewayHealthy
-                        )
-                    }
-                    if (!state.abiSupported) {
-                        Spacer(Modifier.height(8.dp))
-                        WarningBanner("Perangkat ini bukan ARM64 (arm64-v8a). Mode Ubuntu Linux hanya mendukung perangkat 64-bit ARM; gunakan On-Device Agent di tab Chat.")
-                    } else if (lowDisk) {
-                        Spacer(Modifier.height(8.dp))
-                        WarningBanner("Ruang penyimpanan tersisa $freeGb. Disarankan minimal 2,5 GB untuk Ubuntu 24.04 + Python 3.14 + hermes-agent.")
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Rootfs: ${state.rootfsPath}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.5.sp),
-                        color = ext.textDim,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    state.lastError?.let { err ->
-                        Spacer(Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ext.dangerSoft,
-                            border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = err,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.danger,
-                                modifier = Modifier.padding(10.dp)
+                                text = "Status Perangkat & Runtime",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = primaryColor
                             )
+                            Text(
+                                text = if (state.gatewayHealthy) "● Gateway Live" else "○ Idle",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp),
+                                color = if (state.gatewayHealthy) ext.success else ext.textMuted
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item(key = "c_abi") {
+                                StatusChip(
+                                    label = if (state.abiSupported) "ARM64 ✓" else "ABI: ${state.primaryAbi}",
+                                    ok = state.abiSupported
+                                )
+                            }
+                            item(key = "c_disk") {
+                                StatusChip(label = "Ruang: $freeGb", ok = !lowDisk)
+                            }
+                            item(key = "c_node") {
+                                StatusChip(
+                                    label = if (state.nodeVersion.isNotBlank()) "Node ${state.nodeVersion}" else "Node: belum",
+                                    ok = state.nodeVersion.removePrefix("v").substringBefore('.').toIntOrNull()?.let { it >= 22 } == true
+                                )
+                            }
+                            item(key = "c_gw") {
+                                StatusChip(
+                                    label = if (state.gatewayHealthy) "Gateway :8642" else "Gateway Mati",
+                                    ok = state.gatewayHealthy
+                                )
+                            }
+                        }
+                        // Quick jump to Agent Hub & Custom API Sync
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (onOpenAgentHub != null) {
+                                Button(
+                                    onClick = onOpenAgentHub,
+                                    shape = RoundedCornerShape(99.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Terminal, null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Agent Hub (DSH/OC)", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (providers.any { it.enabled }) viewModel.syncProviderToUbuntu(silent = false)
+                                    else onOpenModels?.invoke()
+                                },
+                                enabled = !state.busy,
+                                shape = RoundedCornerShape(99.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (providers.any { it.enabled }) "Sinkron API" else "Tambah API",
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Provider Ubuntu: " + state.syncedProviderSummary.ifBlank { "Belum disinkronkan (tambahkan di Models / Settings)" },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = if (state.syncedProviderSummary.isNotBlank()) ext.success else ext.textMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!state.abiSupported) {
+                            WarningBanner("Perangkat ini bukan ARM64 (arm64-v8a). Mode Ubuntu Linux hanya mendukung perangkat 64-bit ARM; gunakan On-Device Agent di tab Chat.")
+                        } else if (lowDisk) {
+                            WarningBanner("Ruang penyimpanan tersisa $freeGb. Disarankan minimal 2,5 GB untuk Ubuntu 24.04 + Python 3.14 + hermes-agent.")
+                        }
+                        Text(
+                            text = "Rootfs: ${state.rootfsPath}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.sp),
+                            color = ext.textDim,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        state.lastError?.let { err ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ext.dangerSoft,
+                                border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.danger,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -446,6 +525,16 @@ fun LinuxScreen(
                             Icon(Icons.Rounded.NetworkCheck, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
                             Text("Cek Health")
+                        }
+                        if (state.gatewayRunning) {
+                            OutlinedButton(
+                                onClick = { viewModel.restartLinuxGateway() },
+                                enabled = !state.busy,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, "Restart Gateway", modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
                     Spacer(Modifier.height(8.dp))

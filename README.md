@@ -36,25 +36,35 @@ Dibangun dengan **Kotlin** dan **Jetpack Compose (Material 3)** untuk menghadirk
 
 ### 1. Antarmuka Mobile Control & Tema Adaptif
 - **Kanvas Chat Minimalis** — bilah atas bersih dengan emblem Hermes baru, area percakapan lega, meter konteks tipis tepat di atas komposer, dan komposer kapsul dengan tombol lampiran `+`, pemilih model & *Reasoning Effort*, serta tombol bulat pintar (*Mic / Send / Stop*).
-- **Navigasi Terkelompok (`AI Agent Control`)** — sidebar rapi (**CONVERSE**: `Chat`, `History`, `Profiles`, `Inbox` • **AUTOMATE**: `Cron`, `Kanban`, `Library` • **CONFIGURE**: `Skills`, `Models`, `Memory & MCP` • **INSPECT**: `Gateway & Ubuntu`, `Logs`, `Processes`, `Analytics`, `Files` • pintasan `Settings`).
+- **Navigasi Terkelompok (`AI Agent Control`)** — sidebar rapi (**CONVERSE**: `Chat`, `History`, `Profiles`, `Inbox` • **AUTOMATE**: `Cron`, `Kanban`, `Library` • **CONFIGURE**: `Skills`, `Models`, `Memory & MCP` • **INSPECT**: `Agent Hub`, `Gateway & Ubuntu`, `Logs`, `Processes`, `Analytics`, `Files` • pintasan `Settings`).
 - **Layout Responsif Tablet & Layar Lebar** — otomatis beralih ke *split pane* sejajar pada layar `>= 840dp` dengan **Workspace Pane** (`Files`, `Review`, `Terminal`, `Items`).
 - **11 Tema + Material You** — default **Slate Teal** gelap/terang, *Monochrome*, *Gruvbox*, *Catppuccin*, *Nord*, *Garnet*, *AMOLED Black*, *Cosmic Navy*, *Classic Amber*, *GitHub Light*, serta dukungan warna dinamis Android 12+.
 - **Adaptive Icon & Ikon Notifikasi Monokrom** — ikon aplikasi vektor baru bergaya *Slate Teal* dengan dukungan *themed icon* Android 13+ dan ikon status bar monokrom yang tajam.
 
-### 2. Mesin Agen & Produktivitas
+### 2. Multi-Agent Hub di Ubuntu 24.04 (`v5.3.0`)
+Kelola berbagai agen CLI dan antarmuka web lokal di dalam sandbox Ubuntu 24.04 ARM64 langsung dari menu **Agent Hub**:
+- **DeepSeek Harness (`dsh`)** — `@deepseek-ai/dsh` (Node.js 22 LTS, *Start/Stop Web UI* lokal di `127.0.0.1:3080` langsung di *in-app* WebView)
+- **OpenCode v2 (`opencode`)** — `@opencode/cli` (coding agent terminal multi-provider)
+- **Claude Code (`claude`)** — `@anthropic-ai/claude-code`
+- **OpenAI Codex CLI (`codex`)** — `@openai/codex`
+- **Gemini CLI (`gemini`)** — `@google/gemini-cli`
+- **Aider (`aider`)** — `aider-chat` melalui `uv` (Python terisolasi)
+- Dilengkapi pemasangan otomatis **Node.js 22 LTS**, tombol *Pasang / Update / Uji CLI / Hapus*, filter status, dan lencana jumlah agen terpasang di sidebar.
+
+### 3. Mesin Agen & Produktivitas
 - **Mekanisme `Queue` / `Steer` / `Interrupt`** — kirim pesan susulan saat agen sibuk untuk diantrekan otomatis, diarahkan di tengah langkah lokal, atau memotong eksekusi.
 - **Kontrol `Reasoning Effort`** — sakelar `Off / Low / Med / High` yang diteruskan ke endpoint yang mendukung.
-- **Auto-Fetch Model & Multi-Provider** — deteksi otomatis daftar model (`/v1/models` & fallback `/api/tags` Ollama), *Pinned Models*, failover otomatis, serta manajemen profil agen.
+- **Auto-Fetch Model, Custom Endpoint & Sinkronisasi Ubuntu** — tambahkan provider preset maupun endpoint OpenAI-compatible kustom langsung dari **Models** atau **Settings**, deteksi otomatis daftar model (`/v1/models` & fallback `/api/tags` Ollama), dan sinkronkan konfigurasi `model:` (`provider`, `base_url`, `default`) secara otomatis ke `/root/.hermes/` di Ubuntu.
 - **Rencana Live, Delegasi & Kompresi** — `todo_write` / `todo_read`, dialog klarifikasi `clarify`, delegasi sub-agen `delegate_task`, manajemen proses background, dan kompresi konteks (`/compress`).
 - **Memori, Skills Hub & MCP** — editor `SOUL.md` / `USER.md` / `MEMORY.md` dengan *diff* inline, **Skills Hub** (`Installed | Browse Hub`) terhubung ke katalog `SKILL.md` resmi `NousResearch/hermes-agent`, dan dukungan server **MCP** (*Streamable HTTP*).
-- **Otomatisasi & Inspeksi** — penjadwalan **Cron** via `WorkManager`, papan tugas **Kanban**, **Library** lintas sesi (kode, diff, dokumen, file workspace), **Inbox** aktivitas, **Analytics**, **Command Palette**, serta **WebUI in-app** aman (`127.0.0.1:9120`).
+- **Otomatisasi & Inspeksi** — penjadwalan **Cron** via `WorkManager`, papan tugas **Kanban**, **Library** lintas sesi (kode, diff, dokumen, file workspace), **Inbox** aktivitas, **Analytics**, **Command Palette**, serta **WebUI in-app** aman (`127.0.0.1:9120` & `127.0.0.1:3080`).
 - **Suara & Integrasi Android** — mode *Live Voice* (*SpeechRecognizer* & *TextToSpeech* lazy-init), notifikasi izin alat (*Setujui / Tolak* langsung dari panel notifikasi), *App Shortcuts* (tekan lama ikon), dan *Share Intent* teks/gambar.
 
-### 3. Stabilitas, Pembaruan Aman & Diagnostik (`v5.2.0`)
-- **Perlindungan Upgrade & R8** — aturan optimasi rilis menyeluruh untuk model data, enum, service, dan worker, ditambah pemulihan konfigurasi bertahap agar pembaruan di atas versi lama tetap mempertahankan pengaturan tanpa mental.
-- **Inisialisasi Fault-Tolerant** — komponen penyimpanan terlindung, *TextToSpeech* diinisialisasi malas saat dipakai, dan pemindaian workspace/memori dipindahkan ke *background thread* agar layar pertama tampil cepat.
+### 4. Stabilitas, Pembaruan Aman & Diagnostik (`v5.2.x`–`v5.3.0`)
+- **Perlindungan Upgrade, R8 & Layar Laporan Crash Terisolasi** — aturan optimasi rilis menyeluruh untuk model data, enum, service, dan worker; pemulihan konfigurasi bertahap; serta layar laporan crash terpisah (`:crash`) dengan tombol **Salin Error** & **Reset Setelan**.
+- **Inisialisasi Fault-Tolerant** — urutan deklarasi properti diuji otomatis sebelum rilis, *TextToSpeech* diinisialisasi malas saat dipakai, dan pemindaian workspace/memori dipindahkan ke *background thread* agar layar pertama tampil cepat.
 - **Banner Pemulihan & Pencatat Crash Lokal (`Logs`)** — bila sesi sebelumnya berhenti tak terduga, banner tenang muncul di atas chat dengan pintasan sekali ketuk ke **Logs → Last Crash Log** (salin/hapus stacktrace).
-- **Kenyamanan Baca, Mode Sederhana & Privasi** — lipatan langkah selesai (`StepGroupCard`), pilihan gaya balasan (*Polos / Kartu / Garis Sisi*), pengatur ukuran teks chat, **Mode Sederhana** di sidebar, sakelar **Lokal / Ubuntu / Remote** sekali ketuk, *bagikan* balasan/chat, tombol lompat ke bawah, opsi sembunyikan pratinjau di *Recents*, serta pintasan **Alat Umum** & *Network Proxy* opsional di **Gateway & Ubuntu**.
+- **Kenyamanan Baca, Mode Sederhana & Privasi** — lipatan langkah selesai (`StepGroupCard`), pilihan gaya balasan (*Polos / Kartu / Garis Sisi*), pengatur ukuran teks chat, **Mode Sederhana** di sidebar, sakelar **Lokal / Ubuntu / Remote** sekali ketuk, indikator host aktif di bilah atas chat, *bagikan* balasan/chat, tombol lompat ke bawah, opsi sembunyikan pratinjau di *Recents*, serta pintasan **Alat Umum** & *Network Proxy* opsional di **Gateway & Ubuntu**.
 
 ## Arsitektur Sistem
 

@@ -228,18 +228,54 @@ fun SettingsScreen(
                 }
             }
 
-            // Provider List & Auto-Fetch Models
-            if (settings.agentMode == AgentMode.LOCAL_AGENT) {
-                item {
-                    SectionCard("Provider AI & Fallback") {
-                        if (providers.isEmpty()) {
-                            Text(
-                                text = "Tambahkan provider seperti OpenRouter, Nous Portal, OpenAI, Anthropic, Gemini, Mistral, Groq, DeepSeek, atau Ollama lokal. Daftar model bisa diambil otomatis dari API provider.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ext.textMuted
-                            )
+            // Provider List & Auto-Fetch Models (also feeds Hermes Ubuntu / CLI agents)
+            item {
+                val linuxState by viewModel.linuxState.collectAsState()
+                SectionCard("Provider AI & Custom API Key") {
+                    Text(
+                        text = if (settings.agentMode == AgentMode.REMOTE_GATEWAY) {
+                            "Provider utama otomatis disinkronkan ke /root/.hermes/.env dan config.yaml saat kamu menjalankan Hermes Ubuntu."
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            "Tambahkan OpenRouter, Nous, OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama, atau endpoint OpenAI-compatible kustom."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.textMuted
+                    )
+                    if (linuxState.rootfsInstalled) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = linuxState.syncedProviderSummary.ifBlank { "Belum disinkronkan ke Ubuntu" },
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = if (linuxState.syncedProviderSummary.isNotBlank()) ext.success else ext.warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { viewModel.syncProviderToUbuntu(silent = false) },
+                                enabled = !linuxState.busy && providers.any { it.enabled },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.Sync, null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Sync Ubuntu", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (providers.isEmpty()) {
+                        Text(
+                            text = "Belum ada provider. Ketuk tombol Tambah Provider di bawah untuk memasukkan custom Base URL dan API Key.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.textDim
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 providers.sortedBy { it.priority }.forEachIndexed { idx, provider ->
                                     val hasKey = viewModel.getMaskedKeyStatus(provider)
                                     val isPrimary = idx == 0 && provider.enabled
@@ -372,7 +408,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
 
             // Lingkungan & Hak Akses (Root / Non-Root / Chroot)
             item {
@@ -860,7 +895,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v5.2.2 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v5.3.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )
@@ -870,60 +905,14 @@ fun SettingsScreen(
     }
 
     if (showPresetPicker) {
-        AlertDialog(
-            onDismissRequest = { showPresetPicker = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Pilih Provider") },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(ProviderPresets.all, key = { it.id }) { preset ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ext.cardElevated,
-                            border = BorderStroke(1.dp, ext.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.clearFetchedModels()
-                                    selectedPreset = preset
-                                    editingProvider = null
-                                    showPresetPicker = false
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        preset.name.take(2).uppercase(),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(preset.name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                                    Text(preset.baseUrl, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
+        ProviderPresetPickerDialog(
+            onSelect = { preset ->
+                viewModel.clearFetchedModels()
+                selectedPreset = preset
+                editingProvider = null
+                showPresetPicker = false
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showPresetPicker = false }) { Text("Tutup") }
-            }
+            onDismiss = { showPresetPicker = false }
         )
     }
 
@@ -1026,7 +1015,75 @@ private fun SectionCard(
 }
 
 @Composable
-private fun ProviderEditorDialog(
+internal fun ProviderPresetPickerDialog(
+    onSelect: (ProviderPreset) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ext = HermesTokens.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Pilih Provider / Custom API") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.height(340.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(ProviderPresets.all, key = { it.id }) { preset ->
+                    val isCustom = preset.id == "custom"
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isCustom) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else ext.cardElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isCustom) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else ext.border
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(preset) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    preset.name.take(2).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(preset.name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                Text(
+                                    if (isCustom) "Base URL & API Key bebas (OpenAI-compatible / proxy)" else preset.baseUrl,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = ext.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
+        }
+    )
+}
+
+@Composable
+internal fun ProviderEditorDialog(
     existing: ProviderConfig?,
     preset: ProviderPreset?,
     hasStoredKey: Boolean,

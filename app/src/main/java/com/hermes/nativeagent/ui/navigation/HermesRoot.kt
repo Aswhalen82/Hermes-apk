@@ -96,6 +96,7 @@ import com.hermes.nativeagent.data.model.ChatSession
 import com.hermes.nativeagent.data.model.WorkspacePaneTab
 import com.hermes.nativeagent.ui.components.HermesLogo
 import com.hermes.nativeagent.ui.components.VoiceController
+import com.hermes.nativeagent.ui.screens.AgentHubScreen
 import com.hermes.nativeagent.ui.screens.AgentsScreen
 import com.hermes.nativeagent.ui.screens.AnalyticsScreen
 import com.hermes.nativeagent.ui.screens.CapabilitiesScreen
@@ -138,6 +139,7 @@ enum class NavDest(
     MODELS("Models", Icons.Rounded.Psychology, Icons.Rounded.Psychology, "CONFIGURE"),
     CAPABILITIES("Memory & MCP", Icons.Rounded.Memory, Icons.Outlined.Memory, "CONFIGURE"),
     // INSPECT
+    AGENT_HUB("Agent Hub", Icons.Rounded.Tune, Icons.Outlined.Tune, "INSPECT"),
     LINUX("Gateway & Ubuntu", Icons.Rounded.Terminal, Icons.Outlined.Terminal, "INSPECT"),
     LOGS("Logs", Icons.Rounded.Description, Icons.Rounded.Description, "INSPECT"),
     PROCESSES("Processes", Icons.Rounded.Build, Icons.Rounded.Build, "INSPECT"),
@@ -252,6 +254,7 @@ fun HermesRoot(
                             onOpenSessions = { openSidebar() },
                             onOpenSettings = { navigateTo(NavDest.SETTINGS) },
                             onOpenLinux = { navigateTo(NavDest.LINUX) },
+                            onOpenAgentHub = { navigateTo(NavDest.AGENT_HUB) },
                             onOpenLogs = { navigateTo(NavDest.LOGS) },
                             onOpenPalette = { showCommandPalette = true },
                             onOpenWorkspace = { tab ->
@@ -316,11 +319,20 @@ fun HermesRoot(
                             onOpenSidebar = { openSidebar() },
                             onOpenPalette = { showCommandPalette = true }
                         )
+                        NavDest.AGENT_HUB -> AgentHubScreen(
+                            viewModel = viewModel,
+                            onOpenSidebar = { openSidebar() },
+                            onOpenPalette = { showCommandPalette = true },
+                            onOpenLinux = { navigateTo(NavDest.LINUX) },
+                            onOpenModels = { navigateTo(NavDest.MODELS) }
+                        )
                         NavDest.LINUX -> LinuxScreen(
                             viewModel = viewModel,
                             onOpenChat = { navigateTo(NavDest.CHAT) },
                             onOpenSidebar = { openSidebar() },
-                            onOpenPalette = { showCommandPalette = true }
+                            onOpenPalette = { showCommandPalette = true },
+                            onOpenAgentHub = { navigateTo(NavDest.AGENT_HUB) },
+                            onOpenModels = { navigateTo(NavDest.MODELS) }
                         )
                         NavDest.LOGS -> LogsScreen(viewModel = viewModel, onOpenSidebar = { openSidebar() })
                         NavDest.PROCESSES -> ProcessesScreen(viewModel = viewModel, onOpenSidebar = { openSidebar() })
@@ -457,8 +469,10 @@ private fun ControlCenterSidebar(
     val ext = HermesTokens.colors
     val settings by viewModel.settings.collectAsState()
     val linuxState by viewModel.linuxState.collectAsState()
+    val externalAgents by viewModel.externalAgents.collectAsState()
     val inboxEntries by viewModel.inboxEntries.collectAsState()
     val unreadInbox = remember(inboxEntries) { inboxEntries.count { !it.isRead } }
+    val installedExternalCount = remember(externalAgents) { externalAgents.values.count { it.installed } }
 
     val online = (settings.agentMode == AgentMode.REMOTE_GATEWAY && linuxState.gatewayHealthy) ||
         (settings.agentMode == AgentMode.LOCAL_AGENT && viewModel.hasConfiguredBackend())
@@ -603,6 +617,15 @@ private fun ControlCenterSidebar(
                                     text = unreadInbox.toString(),
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else if (dest == NavDest.AGENT_HUB && installedExternalCount > 0) {
+                            Surface(shape = RoundedCornerShape(99.dp), color = ext.success.copy(alpha = 0.18f)) {
+                                Text(
+                                    text = installedExternalCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = ext.success,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }

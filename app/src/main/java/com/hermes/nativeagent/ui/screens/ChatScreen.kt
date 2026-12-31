@@ -152,6 +152,7 @@ fun ChatScreen(
     onOpenSessions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLinux: (() -> Unit)? = null,
+    onOpenAgentHub: (() -> Unit)? = null,
     onOpenLogs: () -> Unit = {},
     onOpenPalette: () -> Unit = {},
     onOpenWorkspace: (WorkspacePaneTab?) -> Unit = {},
@@ -385,6 +386,23 @@ fun ChatScreen(
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground
                 )
+                val hostLabel = when {
+                    settings.agentMode == AgentMode.LOCAL_AGENT -> "Lokal"
+                    settings.remoteGatewayUrl.contains("127.0.0.1:8642") -> "Ubuntu"
+                    else -> "Remote"
+                }
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = hostLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
             IconButton(onClick = { viewModel.createNewSession() }) {
                 Icon(Icons.Rounded.Add, contentDescription = "Obrolan baru", tint = MaterialTheme.colorScheme.onBackground)
@@ -539,20 +557,28 @@ fun ChatScreen(
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
                 )
                 if (!backendReady) {
+                    val primaryColor = MaterialTheme.colorScheme.primary
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = ext.cardSubtle,
-                        border = BorderStroke(1.dp, ext.border),
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.28f)),
                         modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        colors = listOf(primaryColor.copy(alpha = 0.12f), Color.Transparent)
+                                    )
+                                )
+                                .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Pilih Engine Hermes", style = MaterialTheme.typography.titleMedium)
+                            HermesLogo(size = 44.dp, glow = true)
+                            Text("Pilih Engine Hermes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                             Text(
-                                "Jalankan Hermes asli di Ubuntu 24.04 lokal atau hubungkan API / Gateway.",
+                                "Jalankan Hermes asli di Ubuntu 24.04, pasang DSH / OpenCode / Claude Code di Agent Hub, atau hubungkan API kustom.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = ext.textMuted,
                                 textAlign = TextAlign.Center
@@ -565,14 +591,24 @@ fun ChatScreen(
                                     Button(
                                         onClick = onOpenLinux,
                                         shape = RoundedCornerShape(99.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                         modifier = Modifier.weight(1f)
-                                    ) { Text("Ubuntu", fontSize = 12.5.sp) }
+                                    ) { Text("Ubuntu", fontSize = 12.sp) }
+                                }
+                                if (onOpenAgentHub != null) {
+                                    OutlinedButton(
+                                        onClick = onOpenAgentHub,
+                                        shape = RoundedCornerShape(99.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Agent Hub", fontSize = 12.sp) }
                                 }
                                 OutlinedButton(
                                     onClick = onOpenSettings,
                                     shape = RoundedCornerShape(99.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Atur API", fontSize = 12.5.sp) }
+                                ) { Text("Atur API", fontSize = 12.sp) }
                             }
                         }
                     }

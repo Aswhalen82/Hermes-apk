@@ -172,34 +172,33 @@ if [ ! -x /root/.local/bin/hermes ]; then
   done
 fi
 
-echo "[3/4] Menulis konfigurasi API server lokal (127.0.0.1:8642)..."
-ENV_FILE="$HERMES_HOME/.env"
-touch "$ENV_FILE"
-chmod 600 "$ENV_FILE" || true
-
-set_env_kv() {
-  local key="$1"
-  local value="$2"
-  local tmp_file
-  tmp_file="$(mktemp)"
-  grep -v "^${key}=" "$ENV_FILE" > "$tmp_file" || true
-  printf "%s=%s\n" "$key" "$value" >> "$tmp_file"
-  mv "$tmp_file" "$ENV_FILE"
-}
-
-if [ -n "${HERMES_ANDROID_API_KEY:-}" ]; then
-  set_env_kv "API_SERVER_KEY" "$HERMES_ANDROID_API_KEY"
-fi
-set_env_kv "API_SERVER_HOST" "127.0.0.1"
-set_env_kv "API_SERVER_PORT" "8642"
-set_env_kv "API_SERVER_MODEL_NAME" "hermes-agent"
-set_env_kv "SSL_CERT_FILE" "$CA_BUNDLE"
-set_env_kv "CURL_CA_BUNDLE" "$CA_BUNDLE"
-set_env_kv "REQUESTS_CA_BUNDLE" "$CA_BUNDLE"
-set_env_kv "GIT_SSL_CAINFO" "$CA_BUNDLE"
-
-if [ -n "${HERMES_ANDROID_PROVIDER_KEY:-}" ] && [ -n "${HERMES_ANDROID_PROVIDER_ENV:-}" ]; then
-  set_env_kv "$HERMES_ANDROID_PROVIDER_ENV" "$HERMES_ANDROID_PROVIDER_KEY"
+echo "[3/4] Menulis konfigurasi API server & provider ke .env dan config.yaml..."
+if [ -f /root/.hermes-android/scripts/sync-provider.sh ]; then
+  bash /root/.hermes-android/scripts/sync-provider.sh
+else
+  ENV_FILE="$HERMES_HOME/.env"
+  touch "$ENV_FILE"
+  chmod 600 "$ENV_FILE" || true
+  set_env_kv() {
+    local key="$1"
+    local value="$2"
+    local tmp_file
+    tmp_file="$(mktemp)"
+    awk -v k="$key" 'index($0, k "=") != 1' "$ENV_FILE" > "$tmp_file" || true
+    printf "%s=%s\n" "$key" "$value" >> "$tmp_file"
+    mv "$tmp_file" "$ENV_FILE"
+  }
+  [ -n "${HERMES_ANDROID_API_KEY:-}" ] && set_env_kv "API_SERVER_KEY" "$HERMES_ANDROID_API_KEY"
+  set_env_kv "API_SERVER_HOST" "127.0.0.1"
+  set_env_kv "API_SERVER_PORT" "8642"
+  set_env_kv "API_SERVER_MODEL_NAME" "hermes-agent"
+  set_env_kv "SSL_CERT_FILE" "$CA_BUNDLE"
+  set_env_kv "CURL_CA_BUNDLE" "$CA_BUNDLE"
+  set_env_kv "REQUESTS_CA_BUNDLE" "$CA_BUNDLE"
+  set_env_kv "GIT_SSL_CAINFO" "$CA_BUNDLE"
+  if [ -n "${HERMES_ANDROID_PROVIDER_KEY:-}" ] && [ -n "${HERMES_ANDROID_PROVIDER_ENV:-}" ]; then
+    set_env_kv "$HERMES_ANDROID_PROVIDER_ENV" "$HERMES_ANDROID_PROVIDER_KEY"
+  fi
 fi
 
 echo "[4/4] Memverifikasi CLI hermes..."
