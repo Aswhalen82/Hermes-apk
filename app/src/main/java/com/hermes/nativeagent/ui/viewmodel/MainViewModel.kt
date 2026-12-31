@@ -140,8 +140,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { createNewSession() }
         }
 
-        // Move disk walks, memory/skill scans, and MCP sync off the main thread for fast frame #1
+        // Move disk walks, memory/skill scans, upgrade marker, and MCP sync off the main thread
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val prevCode = settings.value.lastSeenVersionCode
+            val curCode = com.hermes.nativeagent.BuildConfig.VERSION_CODE
+            if (prevCode != curCode) {
+                if (prevCode in 1 until curCode) {
+                    app.ubuntuRuntimeManager.appendLog("Upgrade aplikasi terdeteksi: code $prevCode → $curCode (v${com.hermes.nativeagent.BuildConfig.VERSION_NAME})")
+                }
+                runCatching { app.settingsRepository.update { it.copy(lastSeenVersionCode = curCode) } }
+            }
             refreshAll()
             syncAllEnabledMcp(silent = true)
         }
@@ -200,7 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectSession(sessionId: String) {
         _activeSessionId.value = sessionId
         app.todoStore.activeSessionId = sessionId
-        val localMsgs = db.listMessages(sessionId)
+        val localMsgs = runCatching { db.listMessages(sessionId) }.getOrDefault(emptyList())
         _messages.value = localMsgs
 
         val remoteId = remoteSessionIdFor(sessionId)
@@ -211,9 +219,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.hermesSessionApi.loadMessages(url, token, remoteId).onSuccess { remoteMsgs ->
                     if (remoteMsgs.isNotEmpty()) {
                         val mapped = remoteMsgs.map { it.copy(sessionId = sessionId) }
-                        mapped.forEach { db.upsertMessage(it) }
+                        mapped.forEach { runCatching { db.upsertMessage(it) } }
                         if (_activeSessionId.value == sessionId) {
-                            _messages.value = db.listMessages(sessionId)
+                            _messages.value = runCatching { db.listMessages(sessionId) }.getOrDefault(emptyList())
                         }
                     }
                 }
@@ -1323,7 +1331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "5.1.0")
+            put("version", "5.2.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))
@@ -1758,6 +1766,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             topModels = modelCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value },
             topTools = toolCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value }
         )
+    }
+
+    // --- Hermes Native v5.2.0 (dsh-go inspired UX & upgrade resilience) ---
+
+    fun updateCollapseStepsWhenDone(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(collapseStepsWhenDone = enabled) }
+    }
+
+    fun updateChatFontSizeSp(sizeSp: Float) {
+        app.settingsRepository.update { it.copy(chatFontSizeSp = sizeSp.coerceIn(11f, 22f)) }
+    }
+
+    fun updateReplyStyle(style: com.hermes.nativeagent.data.model.AssistantReplyStyle) {
+        app.settingsRepository.update { it.copy(replyStyle = style) }
+    }
+
+    fun updateSimpleMode(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(simpleMode = enabled) }
+    }
+
+    fun updateHideRecentsPreview(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(hideRecentsPreview = enabled) }
+    }
+
+    fun updateLinuxHttpProxy(rawProxy: String): Boolean {
+        val trimmed = rawProxy.trim()
+        if (trimmed.isEmpty()) {
+            app.settingsRepository.update { it.copy(linuxHttpProxy = "") }
+            showToast("Proxy Ubuntu dinonaktifkan.")
+            return true
+        }
+        val safe = com.hermes.nativeagent.core.linux.UbuntuRuntimeManager.sanitizeHttpProxy(trimmed)
+        if (safe.isEmpty()) {
+            showToast("Format proxy tidak valid (gunakan http://host:port tanpa kredensial).")
+            return false
+        }
+        app.settingsRepository.update { it.copy(linuxHttpProxy = safe) }
+        showToast("Proxy Ubuntu disimpan: $safe")
+        return true
+    }
+
+    fun switchHostQuick(target: String) {
+        when (target) {
+            "LOCAL" -> {
+                updateMode(AgentMode.LOCAL_AGENT)
+                showToast("Beralih ke On-Device Engine.")
+            }
+            "UBUNTU" -> {
+                connectChatToUbuntuGateway()
+            }
+            "REMOTE" -> {
+                updateMode(AgentMode.REMOTE_GATEWAY)
+                showToast("Beralih ke Remote Gateway (${settings.value.remoteGatewayUrl}).")
+            }
+        }
     }
 
     fun readLastCrashLog(): String? = app.readLastCrashLog()

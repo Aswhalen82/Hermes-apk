@@ -252,6 +252,7 @@ fun HermesRoot(
                             onOpenSessions = { openSidebar() },
                             onOpenSettings = { navigateTo(NavDest.SETTINGS) },
                             onOpenLinux = { navigateTo(NavDest.LINUX) },
+                            onOpenLogs = { navigateTo(NavDest.LOGS) },
                             onOpenPalette = { showCommandPalette = true },
                             onOpenWorkspace = { tab ->
                                 if (tab != null) workspaceTab = tab
@@ -505,6 +506,47 @@ private fun ControlCenterSidebar(
 
         Spacer(Modifier.height(10.dp))
 
+        // One-tap Host Switcher (inspired by dsh-go): Local / Ubuntu / Remote
+        val activeHost = when {
+            settings.agentMode == AgentMode.LOCAL_AGENT -> "LOCAL"
+            settings.remoteGatewayUrl.contains("127.0.0.1:8642") -> "UBUNTU"
+            else -> "REMOTE"
+        }
+        Surface(
+            shape = RoundedCornerShape(99.dp),
+            color = ext.cardSubtle,
+            border = androidx.compose.foundation.BorderStroke(1.dp, ext.border),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth().padding(2.dp)) {
+                listOf("LOCAL" to "Lokal", "UBUNTU" to "Ubuntu", "REMOTE" to "Remote").forEach { (id, label) ->
+                    val selected = activeHost == id
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clickable { viewModel.switchHostQuick(id) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) MaterialTheme.colorScheme.primary else ext.textMuted
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        val hiddenInSimple = setOf(NavDest.KANBAN, NavDest.LIBRARY, NavDest.PROCESSES, NavDest.ANALYTICS, NavDest.FILES, NavDest.LOGS)
+
         // Scrollable grouped sections
         Column(
             modifier = Modifier
@@ -513,6 +555,10 @@ private fun ControlCenterSidebar(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             sections.forEach { section ->
+                val sectionItems = NavDest.entries.filter {
+                    it.section == section && (!settings.simpleMode || it !in hiddenInSimple)
+                }
+                if (sectionItems.isEmpty()) return@forEach
                 Text(
                     text = section,
                     style = MaterialTheme.typography.labelSmall.copy(
@@ -523,7 +569,7 @@ private fun ControlCenterSidebar(
                     color = ext.textMuted,
                     modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 6.dp)
                 )
-                NavDest.entries.filter { it.section == section }.forEach { dest ->
+                sectionItems.forEach { dest ->
                     val selected = currentDest == dest
                     val rowColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                     Row(

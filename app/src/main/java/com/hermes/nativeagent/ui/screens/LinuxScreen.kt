@@ -500,15 +500,21 @@ fun LinuxScreen(
             item {
                 LinuxCard("Shell Ubuntu Interaktif") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val presets = listOf("hermes --version", "hermes doctor", "uname -a", "ls -la /workspace")
-                        items(presets) { preset ->
+                        val presets = listOf(
+                            "Alat Umum" to com.hermes.nativeagent.core.linux.UbuntuRuntimeManager.COMMON_TOOLS_CMD,
+                            "hermes --version" to "hermes --version",
+                            "hermes doctor" to "hermes doctor",
+                            "uname -a" to "uname -a",
+                            "ls -la /workspace" to "ls -la /workspace"
+                        )
+                        items(presets) { (label, cmd) ->
                             FilterChip(
                                 selected = false,
                                 enabled = !state.busy && state.rootfsInstalled,
-                                onClick = { shellInput = preset },
+                                onClick = { shellInput = cmd },
                                 label = {
                                     Text(
-                                        preset,
+                                        label,
                                         fontSize = 10.5.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
@@ -545,6 +551,28 @@ fun LinuxScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Jalankan", modifier = Modifier.size(18.dp))
                         }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    var proxyDraft by remember(settings.linuxHttpProxy) { mutableStateOf(settings.linuxHttpProxy) }
+                    Text("Network Proxy (opsional)", style = MaterialTheme.typography.labelSmall, color = ext.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = proxyDraft,
+                            onValueChange = { proxyDraft = it },
+                            placeholder = { Text("http://127.0.0.1:7890", fontFamily = FontFamily.Monospace, fontSize = 11.5.sp) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.updateLinuxHttpProxy(proxyDraft) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("Simpan", fontSize = 12.sp) }
                     }
                 }
             }

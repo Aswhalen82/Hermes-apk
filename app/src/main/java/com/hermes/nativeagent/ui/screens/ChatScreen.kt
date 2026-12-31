@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
@@ -74,6 +75,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -103,6 +106,7 @@ import com.hermes.nativeagent.core.llm.ImageAttachment
 import com.hermes.nativeagent.core.tools.ApprovalDecision
 import com.hermes.nativeagent.data.model.AgentMode
 import com.hermes.nativeagent.data.model.ApprovalPolicy
+import com.hermes.nativeagent.data.model.AssistantReplyStyle
 import com.hermes.nativeagent.data.model.BusySubmitMode
 import com.hermes.nativeagent.data.model.MessageRole
 import com.hermes.nativeagent.data.model.ProviderConfig
@@ -116,6 +120,7 @@ import com.hermes.nativeagent.ui.components.CompressionCheckpointCard
 import com.hermes.nativeagent.ui.components.HermesLogo
 import com.hermes.nativeagent.ui.components.MarkdownView
 import com.hermes.nativeagent.ui.components.PulsingDot
+import com.hermes.nativeagent.ui.components.StepGroupCard
 import com.hermes.nativeagent.ui.components.ThinkingCard
 import com.hermes.nativeagent.ui.components.TodoPlanCard
 import com.hermes.nativeagent.ui.components.ToolTraceCard
@@ -147,6 +152,7 @@ fun ChatScreen(
     onOpenSessions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLinux: (() -> Unit)? = null,
+    onOpenLogs: () -> Unit = {},
     onOpenPalette: () -> Unit = {},
     onOpenWorkspace: (WorkspacePaneTab?) -> Unit = {},
     workspacePaneOpen: Boolean = false
@@ -180,6 +186,7 @@ fun ChatScreen(
     var showQuickSwitch by remember { mutableStateOf(false) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var liveVoiceActive by remember { mutableStateOf(false) }
+    var crashBannerVisible by remember { mutableStateOf(!viewModel.readLastCrashLog().isNullOrBlank()) }
     var elapsedSec by remember { mutableStateOf(0L) }
     val listState = rememberLazyListState()
 
@@ -437,6 +444,53 @@ fun ChatScreen(
                                 viewModel.showToast("Obrolan disalin sebagai Markdown.")
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Bagikan Chat") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                val md = viewModel.exportActiveSessionMarkdown()
+                                runCatching {
+                                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, md)
+                                    }
+                                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Bagikan obrolan"))
+                                }.onFailure {
+                                    viewModel.showToast("Gagal membuka menu bagikan.")
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Non-intrusive crash recovery banner if a previous run recorded an uncaught crash
+        AnimatedVisibility(visible = crashBannerVisible) {
+            Surface(
+                color = ext.dangerSoft,
+                border = BorderStroke(1.dp, ext.danger.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Aplikasi sempat berhenti pada sesi lalu.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.danger,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        crashBannerVisible = false
+                        onOpenLogs()
+                    }) { Text("Lihat Log", fontSize = 11.5.sp) }
+                    IconButton(onClick = { crashBannerVisible = false }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, "Tutup", tint = ext.textMuted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -526,23 +580,73 @@ fun ChatScreen(
             }
         } else {
             val lastAssistantId = remember(messages) { messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.id }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                items(messages.distinctBy { it.id }, key = { it.id }) { msg ->
-                    if (msg.role == MessageRole.SYSTEM) {
-                        CompressionCheckpointCard(summary = msg.content)
-                    } else {
-                        ChatBubble(
-                            message = msg,
-                            isLastAssistant = msg.id == lastAssistantId && !isRunning,
-                            onSpeak = { voiceController.speak(msg.content) },
-                            onRetry = { viewModel.retryLastTurn { voiceController.speak(it) } },
-                            onFork = { viewModel.forkActiveSession() }
-                        )
+            val uniqueMessages = remember(messages) { messages.distinctBy { it.id } }
+            val showScrollToBottom by remember {
+                derivedStateOf {
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    uniqueMessages.size > 3 && lastVisible < uniqueMessages.size - 2
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(uniqueMessages, key = { it.id }) { msg ->
+                        if (msg.role == MessageRole.SYSTEM) {
+                            CompressionCheckpointCard(summary = msg.content)
+                        } else {
+                            ChatBubble(
+                                message = msg,
+                                isLastAssistant = msg.id == lastAssistantId && !isRunning,
+                                collapseStepsWhenDone = settings.collapseStepsWhenDone,
+                                fontSizeSp = settings.chatFontSizeSp,
+                                replyStyle = settings.replyStyle,
+                                onSpeak = { voiceController.speak(msg.content) },
+                                onRetry = { viewModel.retryLastTurn { voiceController.speak(it) } },
+                                onFork = { viewModel.forkActiveSession() },
+                                onShare = {
+                                    runCatching {
+                                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_TEXT, msg.content)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Bagikan balasan"))
+                                    }.onFailure {
+                                        viewModel.showToast("Gagal membuka menu bagikan.")
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showScrollToBottom,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ext.cardElevated,
+                        border = BorderStroke(1.dp, ext.borderStrong),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.size(38.dp).clickable {
+                            scope.launch {
+                                if (uniqueMessages.isNotEmpty()) {
+                                    listState.animateScrollToItem(uniqueMessages.size - 1)
+                                }
+                            }
+                        }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Ke bawah",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1126,9 +1230,13 @@ private fun QuickModelSwitchSheet(
 private fun ChatBubble(
     message: UiMessage,
     isLastAssistant: Boolean,
+    collapseStepsWhenDone: Boolean,
+    fontSizeSp: Float,
+    replyStyle: AssistantReplyStyle,
     onSpeak: () -> Unit,
     onRetry: () -> Unit,
-    onFork: () -> Unit
+    onFork: () -> Unit,
+    onShare: () -> Unit
 ) {
     val ext = HermesTokens.colors
     val clipboard = LocalClipboardManager.current
@@ -1143,30 +1251,80 @@ private fun ChatBubble(
             ) {
                 Text(
                     text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = fontSizeSp.coerceIn(11f, 22f).sp,
+                        lineHeight = (fontSizeSp.coerceIn(11f, 22f) * 1.48f).sp
+                    ),
                     modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
                 )
             }
         }
     } else {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (message.reasoning.isNotBlank()) {
-                ThinkingCard(reasoning = message.reasoning, isStreaming = message.isStreaming)
-            }
-            message.toolTraces.forEach { trace ->
-                ToolTraceCard(trace = trace)
+            val hasSteps = message.reasoning.isNotBlank() || message.toolTraces.isNotEmpty()
+            if (hasSteps) {
+                if (!message.isStreaming && collapseStepsWhenDone) {
+                    StepGroupCard(reasoning = message.reasoning, traces = message.toolTraces)
+                } else {
+                    if (message.reasoning.isNotBlank()) {
+                        ThinkingCard(reasoning = message.reasoning, isStreaming = message.isStreaming)
+                    }
+                    message.toolTraces.forEach { trace ->
+                        ToolTraceCard(trace = trace)
+                    }
+                }
             }
             if (message.content.isNotBlank()) {
-                Column(modifier = Modifier.padding(horizontal = 2.dp)) {
-                    MarkdownView(markdown = message.content)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    when (replyStyle) {
+                        AssistantReplyStyle.PLAIN -> {
+                            Column(modifier = Modifier.padding(horizontal = 2.dp)) {
+                                MarkdownView(markdown = message.content, fontSizeSp = fontSizeSp)
+                            }
+                        }
+                        AssistantReplyStyle.CARD -> {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = ext.cardSubtle,
+                                border = BorderStroke(1.dp, ext.border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                    MarkdownView(markdown = message.content, fontSizeSp = fontSizeSp)
+                                }
+                            }
+                        }
+                        AssistantReplyStyle.SIDE_RULE -> {
+                            val ruleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 2.dp)
+                                    .drawBehind {
+                                        drawRect(
+                                            color = ruleColor,
+                                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                                            size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)
+                                        )
+                                    }
+                                    .padding(start = 12.dp)
+                            ) {
+                                MarkdownView(
+                                    markdown = message.content,
+                                    fontSizeSp = fontSizeSp
+                                )
+                            }
+                        }
+                    }
                     if (!message.isStreaming) {
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ActionPill(Icons.Rounded.ContentCopy, "Salin") { clipboard.setText(AnnotatedString(message.content)) }
-                            ActionPill(Icons.AutoMirrored.Rounded.VolumeUp, "Bacakan", onSpeak)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item { ActionPill(Icons.Rounded.ContentCopy, "Salin") { clipboard.setText(AnnotatedString(message.content)) } }
+                            item { ActionPill(Icons.Rounded.Share, "Bagikan", onShare) }
+                            item { ActionPill(Icons.AutoMirrored.Rounded.VolumeUp, "Bacakan", onSpeak) }
                             if (isLastAssistant) {
-                                ActionPill(Icons.Rounded.Refresh, "Ulang", onRetry)
-                                ActionPill(Icons.AutoMirrored.Rounded.CallSplit, "Fork", onFork)
+                                item { ActionPill(Icons.Rounded.Refresh, "Ulang", onRetry) }
+                                item { ActionPill(Icons.AutoMirrored.Rounded.CallSplit, "Fork", onFork) }
                             }
                         }
                     }

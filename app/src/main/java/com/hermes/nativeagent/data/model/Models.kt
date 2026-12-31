@@ -321,5 +321,20 @@ data class AppSettings(
     val defaultAgentId: String = "default",
     // Hermes Mobile Control Edition (v5.0.0)
     val useDynamicColor: Boolean = false,
-    val contextWindowLimit: Int = 128_000
+    val contextWindowLimit: Int = 128_000,
+    // Hermes Native v5.2.0 (Upgrade Resilience + dsh-go inspired UX)
+    val collapseStepsWhenDone: Boolean = true,
+    val chatFontSizeSp: Float = 14.5f,
+    val replyStyle: AssistantReplyStyle = AssistantReplyStyle.PLAIN,
+    val simpleMode: Boolean = false,
+    val hideRecentsPreview: Boolean = false,
+    val linuxHttpProxy: String = "",
+    val lastSeenVersionCode: Int = 0
 )
+
+@Serializable
+enum class AssistantReplyStyle(val label: String) {
+    PLAIN("Polos"),
+    CARD("Kartu"),
+    SIDE_RULE("Garis Sisi")
+}

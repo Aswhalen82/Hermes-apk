@@ -297,6 +297,79 @@ fun ThinkingCard(
     }
 }
 
+/**
+ * Clean collapsible step summary (inspired by dsh-go's completed-step folding):
+ * merges completed reasoning + tool calls into one compact row; tap to inspect details.
+ */
+@Composable
+fun StepGroupCard(
+    reasoning: String,
+    traces: List<ToolTrace>,
+    modifier: Modifier = Modifier
+) {
+    val hasError = traces.any { it.status == ToolStatus.ERROR || it.status == ToolStatus.DENIED }
+    var expanded by remember { mutableStateOf(hasError) }
+    val ext = HermesTokens.colors
+    val totalSteps = traces.size + if (reasoning.isNotBlank()) 1 else 0
+    val previewNames = remember(reasoning, traces) {
+        val list = mutableListOf<String>()
+        if (reasoning.isNotBlank()) list += "Penalaran"
+        list += traces.map { com.hermes.nativeagent.core.tools.ToolLabels.format(it.name).second }.distinct()
+        list.take(3).joinToString(", ") + if (list.size > 3) " +${list.size - 3}" else ""
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (hasError) ext.dangerSoft else ext.cardSubtle,
+            border = BorderStroke(1.dp, if (hasError) ext.danger.copy(alpha = 0.45f) else ext.border),
+            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (hasError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = if (hasError) ext.danger else ext.success,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "$totalSteps langkah selesai",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "• $previewNames",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = ext.textDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = ext.textDim,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (reasoning.isNotBlank()) {
+                    ThinkingCard(reasoning = reasoning, isStreaming = false)
+                }
+                traces.forEach { trace ->
+                    ToolTraceCard(trace = trace)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ToolTraceCard(
     trace: ToolTrace,

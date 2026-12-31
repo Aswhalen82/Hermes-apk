@@ -39,6 +39,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by viewModel.settings.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(settings.hideRecentsPreview) {
+                runCatching {
+                    if (settings.hideRecentsPreview) {
+                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }
             HermesTheme(
                 skinPreset = settings.skinPreset,
                 accentSwatch = settings.accentSwatch,

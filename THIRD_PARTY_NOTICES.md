@@ -31,3 +31,4 @@ This application bundles the following prebuilt `arm64-v8a` native binaries in `
 ## Design & Palette Inspiration
 
 - **Hy4ri/hermes-mobile** (`https://github.com/Hy4ri/hermes-mobile`, Apache License 2.0) — navigation grouping (`Converse / Automate / Configure / Inspect`), Slate Teal/Monochrome/Gruvbox/Nord/Garnet/AMOLED color palette references, and mobile-first Models/Skills Hub/Cron/Chat control layout patterns. All application code in this repository is written natively in Kotlin/Compose for this project.
+- **ccch1mneyyy/dsh-go** (`https://github.com/ccch1mneyyy/dsh-go`, AGPL-3.0) — conceptual feature inspiration only (no source code copied or reused): collapsible completed step summaries, reply style/font size reading options, Simple Mode navigation filtering, one-tap host switching, hide-in-Recents privacy toggle, and Ubuntu common-tools/proxy ergonomics. All implementation in Hermes Native is original Kotlin/Compose code under the MIT License.

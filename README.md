@@ -50,10 +50,11 @@ Dibangun dengan **Kotlin** dan **Jetpack Compose (Material 3)** untuk menghadirk
 - **Otomatisasi & Inspeksi** — penjadwalan **Cron** via `WorkManager`, papan tugas **Kanban**, **Library** lintas sesi (kode, diff, dokumen, file workspace), **Inbox** aktivitas, **Analytics**, **Command Palette**, serta **WebUI in-app** aman (`127.0.0.1:9120`).
 - **Suara & Integrasi Android** — mode *Live Voice* (*SpeechRecognizer* & *TextToSpeech* lazy-init), notifikasi izin alat (*Setujui / Tolak* langsung dari panel notifikasi), *App Shortcuts* (tekan lama ikon), dan *Share Intent* teks/gambar.
 
-### 3. Stabilitas & Diagnostik (`v5.1.0`)
-- **Perlindungan Startup & R8** — aturan optimasi rilis menyeluruh untuk model data, enum, service, dan worker agar build rilis berjalan konsisten.
+### 3. Stabilitas, Pembaruan Aman & Diagnostik (`v5.2.0`)
+- **Perlindungan Upgrade & R8** — aturan optimasi rilis menyeluruh untuk model data, enum, service, dan worker, ditambah pemulihan konfigurasi bertahap agar pembaruan di atas versi lama tetap mempertahankan pengaturan tanpa mental.
 - **Inisialisasi Fault-Tolerant** — komponen penyimpanan terlindung, *TextToSpeech* diinisialisasi malas saat dipakai, dan pemindaian workspace/memori dipindahkan ke *background thread* agar layar pertama tampil cepat.
-- **Pencatat Crash Lokal (`Logs`)** — apabila terjadi kendala tak terduga pada perangkat tertentu, ringkasan error terakhir tercatat lokal dan dapat langsung disalin atau dihapus dari menu **Logs → Last Crash Log**.
+- **Banner Pemulihan & Pencatat Crash Lokal (`Logs`)** — bila sesi sebelumnya berhenti tak terduga, banner tenang muncul di atas chat dengan pintasan sekali ketuk ke **Logs → Last Crash Log** (salin/hapus stacktrace).
+- **Kenyamanan Baca, Mode Sederhana & Privasi** — lipatan langkah selesai (`StepGroupCard`), pilihan gaya balasan (*Polos / Kartu / Garis Sisi*), pengatur ukuran teks chat, **Mode Sederhana** di sidebar, sakelar **Lokal / Ubuntu / Remote** sekali ketuk, *bagikan* balasan/chat, tombol lompat ke bawah, opsi sembunyikan pratinjau di *Recents*, serta pintasan **Alat Umum** & *Network Proxy* opsional di **Gateway & Ubuntu**.
 
 ## Arsitektur Sistem
 

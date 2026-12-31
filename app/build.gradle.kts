@@ -13,8 +13,8 @@ android {
         applicationId = "com.hermes.nativeagent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "5.1.0"
+        versionCode = 12
+        versionName = "5.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

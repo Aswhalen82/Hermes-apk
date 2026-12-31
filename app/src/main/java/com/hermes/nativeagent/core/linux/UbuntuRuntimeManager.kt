@@ -750,6 +750,15 @@ class UbuntuRuntimeManager(
                 }
             }
         }
+        val proxy = sanitizeHttpProxy(settingsRepository.current.linuxHttpProxy)
+        if (proxy.isNotEmpty()) {
+            map["HTTP_PROXY"] = proxy
+            map["HTTPS_PROXY"] = proxy
+            map["http_proxy"] = proxy
+            map["https_proxy"] = proxy
+            map["NO_PROXY"] = "127.0.0.1,localhost,::1"
+            map["no_proxy"] = "127.0.0.1,localhost,::1"
+        }
         return map
     }
 
@@ -851,6 +860,21 @@ class UbuntuRuntimeManager(
 
     companion object {
         private val VALID_IP_REGEX = Regex("^[0-9a-fA-F.:]+$")
+        const val COMMON_TOOLS_CMD = "apt-get update && apt-get install -y curl unzip zstd jq less file htop"
+
+        fun sanitizeHttpProxy(raw: String): String {
+            val clean = raw.trim().trimEnd('/')
+            if (clean.isEmpty()) return ""
+            if (clean.any { it.isWhitespace() } || '@' in clean) return ""
+            val lower = clean.lowercase()
+            if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
+            val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return ""
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return ""
+            if (uri.port !in -1..65535 || uri.port == 0) return ""
+            val scheme = uri.scheme.lowercase()
+            val portPart = if (uri.port > 0) ":${uri.port}" else ""
+            return "$scheme://$host$portPart"
+        }
 
         fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
 

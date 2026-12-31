@@ -56,12 +56,15 @@ private sealed class MdBlock {
 @Composable
 fun MarkdownView(
     markdown: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSizeSp: Float = 14.5f
 ) {
     val blocks = remember(markdown) { parseBlocks(markdown) }
     val ext = HermesTokens.colors
     val primary = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val safeSize = fontSizeSp.coerceIn(11f, 22f)
+    val bodyLineHeight = (safeSize * 1.5f).sp
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -71,9 +74,9 @@ fun MarkdownView(
             when (block) {
                 is MdBlock.Heading -> {
                     val size = when (block.level) {
-                        1 -> 19.sp
-                        2 -> 17.sp
-                        else -> 15.sp
+                        1 -> (safeSize + 4.5f).sp
+                        2 -> (safeSize + 2.5f).sp
+                        else -> (safeSize + 0.5f).sp
                     }
                     Text(
                         text = parseInline(block.text, ext.codeBg, primary, onSurface),
@@ -97,6 +100,8 @@ fun MarkdownView(
                         Text(
                             text = parseInline(block.text, ext.codeBg, primary, ext.textMuted),
                             style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = safeSize.sp,
+                                lineHeight = bodyLineHeight,
                                 fontStyle = FontStyle.Italic,
                                 color = ext.textMuted
                             )
@@ -119,6 +124,8 @@ fun MarkdownView(
                         Text(
                             text = parseInline(block.text, ext.codeBg, primary, if (block.checked) ext.textMuted else onSurface),
                             style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = safeSize.sp,
+                                lineHeight = bodyLineHeight,
                                 textDecoration = if (block.checked) TextDecoration.LineThrough else TextDecoration.None
                             ),
                             modifier = Modifier.weight(1f)
@@ -134,13 +141,18 @@ fun MarkdownView(
                         Text(
                             text = block.marker,
                             style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = safeSize.sp,
+                                lineHeight = bodyLineHeight,
                                 color = primary,
                                 fontWeight = FontWeight.Bold
                             )
                         )
                         Text(
                             text = parseInline(block.text, ext.codeBg, primary, onSurface),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = safeSize.sp,
+                                lineHeight = bodyLineHeight
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -151,7 +163,10 @@ fun MarkdownView(
                 is MdBlock.Paragraph -> {
                     Text(
                         text = parseInline(block.text, ext.codeBg, primary, onSurface),
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = safeSize.sp,
+                            lineHeight = bodyLineHeight
+                        )
                     )
                 }
 

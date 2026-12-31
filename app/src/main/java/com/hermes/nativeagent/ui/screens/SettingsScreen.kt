@@ -651,6 +651,72 @@ fun SettingsScreen(
                         valueRange = 2f..24f,
                         steps = 21
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Gaya Balasan Asisten", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.hermes.nativeagent.data.model.AssistantReplyStyle.entries.forEach { st ->
+                            FilterChip(
+                                selected = settings.replyStyle == st,
+                                onClick = { viewModel.updateReplyStyle(st) },
+                                label = { Text(st.label, fontSize = 11.5.sp) },
+                                shape = RoundedCornerShape(99.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Ukuran teks chat: ${"%.1f".format(settings.chatFontSizeSp)} sp", style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = settings.chatFontSizeSp,
+                        onValueChange = { viewModel.updateChatFontSizeSp(it) },
+                        valueRange = 12f..20f,
+                        steps = 15
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Lipat langkah saat selesai", style = MaterialTheme.typography.bodySmall)
+                            Text("Ringkas penalaran & tool call jadi 1 baris rapi", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                        }
+                        Switch(
+                            checked = settings.collapseStepsWhenDone,
+                            onCheckedChange = { viewModel.updateCollapseStepsWhenDone(it) }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mode Sederhana (Simple Mode)", style = MaterialTheme.typography.bodySmall)
+                            Text("Sembunyikan menu lanjutan di sidebar", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                        }
+                        Switch(
+                            checked = settings.simpleMode,
+                            onCheckedChange = { viewModel.updateSimpleMode(it) }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sembunyikan pratinjau di Recents", style = MaterialTheme.typography.bodySmall)
+                            Text("Lindungi isi layar saat berpindah aplikasi", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                        }
+                        Switch(
+                            checked = settings.hideRecentsPreview,
+                            onCheckedChange = { viewModel.updateHideRecentsPreview(it) }
+                        )
+                    }
                 }
             }
 
@@ -794,7 +860,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v5.1.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v5.2.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )
