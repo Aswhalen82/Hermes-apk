@@ -41,7 +41,8 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsState()
             HermesTheme(
                 skinPreset = settings.skinPreset,
-                accentSwatch = settings.accentSwatch
+                accentSwatch = settings.accentSwatch,
+                useDynamicColor = settings.useDynamicColor
             ) {
                 HermesRoot(
                     viewModel = viewModel,

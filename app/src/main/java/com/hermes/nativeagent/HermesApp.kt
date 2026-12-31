@@ -72,6 +72,10 @@ class HermesApp : Application() {
         private set
     lateinit var inboxStore: com.hermes.nativeagent.core.desktop.InboxStore
         private set
+    lateinit var kanbanStore: com.hermes.nativeagent.core.desktop.KanbanStore
+        private set
+    lateinit var sharedHttpClient: okhttp3.OkHttpClient
+        private set
 
     @Volatile
     var isAppInForeground: Boolean = true
@@ -93,8 +97,10 @@ class HermesApp : Application() {
         todoStore = com.hermes.nativeagent.core.tools.TodoStore()
         processRegistry = com.hermes.nativeagent.core.tools.ProcessRegistry()
         inboxStore = com.hermes.nativeagent.core.desktop.InboxStore(database)
+        kanbanStore = com.hermes.nativeagent.core.desktop.KanbanStore(database)
 
         val httpClient = ProviderRouter.defaultHttpClient()
+        sharedHttpClient = httpClient
         mcpClient = McpClient(httpClient)
         modelFetcher = com.hermes.nativeagent.core.llm.ModelFetcher(httpClient)
         gatewayClient = com.hermes.nativeagent.core.llm.HermesGatewayClient(httpClient)

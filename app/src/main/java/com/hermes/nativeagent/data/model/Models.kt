@@ -294,8 +294,8 @@ data class AppSettings(
     val remoteGatewayModel: String = "hermes-agent",
     val disabledTools: Set<String> = emptySet(),
     val onboardingDone: Boolean = false,
-    val skinPreset: SkinPreset = SkinPreset.NOUS_DARK,
-    val accentSwatch: AccentSwatch = AccentSwatch.NOUS,
+    val skinPreset: SkinPreset = SkinPreset.SLATE_TEAL,
+    val accentSwatch: AccentSwatch = AccentSwatch.THEME,
     val autoCompress: Boolean = true,
     val executionProfile: com.hermes.nativeagent.core.env.ExecutionProfile =
         com.hermes.nativeagent.core.env.ExecutionProfile.NON_ROOT_SANDBOX,
@@ -314,9 +314,12 @@ data class AppSettings(
     val reasoningEffort: ReasoningEffort = ReasoningEffort.OFF,
     val busySubmitMode: BusySubmitMode = BusySubmitMode.QUEUE,
     val sidebarDensity: SidebarDensity = SidebarDensity.CARDS,
-    val showStatusBar: Boolean = true,
+    val showStatusBar: Boolean = false,
     val pinnedSessionIds: Set<String> = emptySet(),
     val sessionAgentMap: Map<String, String> = emptyMap(),
     val hiddenAgentIds: Set<String> = emptySet(),
-    val defaultAgentId: String = "default"
+    val defaultAgentId: String = "default",
+    // Hermes Mobile Control Edition (v5.0.0)
+    val useDynamicColor: Boolean = false,
+    val contextWindowLimit: Int = 128_000
 )

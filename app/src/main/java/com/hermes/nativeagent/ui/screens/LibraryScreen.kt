@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -163,7 +163,7 @@ fun LibraryScreen(
                         LibraryKind.CODE -> Icons.Rounded.Code
                         LibraryKind.DIFF -> Icons.Rounded.Difference
                         LibraryKind.DOC -> Icons.Rounded.Description
-                        LibraryKind.FILE -> Icons.Rounded.InsertDriveFile
+                        LibraryKind.FILE -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.InsertDriveFile
                     }
                     Surface(
                         shape = RoundedCornerShape(6.dp),

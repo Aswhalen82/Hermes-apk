@@ -24,9 +24,15 @@ data class ClarifyRequest(
 
 @Serializable
 enum class SkinPreset(val label: String, val subtitle: String, val isDark: Boolean) {
-    NOUS_DARK("Nous Dark", "Palet GitHub Dark default resmi Hermes", true),
-    NOIR_OLED("Noir OLED", "Hitam pekat hemat baterai AMOLED", true),
-    CATPPUCCIN("Catppuccin", "Mocha gelap hangat bernuansa pastel", true),
+    SLATE_TEAL("Default (Slate Teal)", "Charcoal slate bersih dengan aksen teal khas Hermes Mobile", true),
+    SLATE_LIGHT("Default Light", "Putih salju lembut dengan aksen teal kontras tinggi", false),
+    MONOCHROME("Monochrome", "Abu-abu netral murni tanpa saturasi warna", true),
+    GRUVBOX("Gruvbox", "Palet retro hangat bernuansa earthy", true),
+    CATPPUCCIN("Catppuccin", "Mocha gelap hangat bernuansa pastel lavender", true),
+    NORD("Nord", "Polar Night sejuk dengan aksen biru Frost", true),
+    GARNET("Garnet", "Slate gelap dengan aksen merah garnet tegas", true),
+    NOIR_OLED("AMOLED Black", "Hitam pekat murni hemat daya layar OLED", true),
+    NOUS_DARK("Cosmic Navy", "Palet gelap navy resmi Hermes Desktop", true),
     CLASSIC_AMBER("Classic Amber", "Obsidian dengan aksen emas klasik", true),
     GITHUB_LIGHT("GitHub Light", "Tampilan terang bersih & kontras tinggi", false)
 }

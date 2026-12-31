@@ -1314,7 +1314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val payload = buildJsonObject {
             put("app", "Hermes Native Android")
-            put("version", "4.0.0")
+            put("version", "5.0.0")
             put("settings", json.encodeToString(settings.value))
             put("providers_count", _providers.value.size)
             put("memory_soul", app.memoryManager.read("SOUL.md"))
@@ -1600,6 +1600,155 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearWorkspaceTerminal() {
         _workspaceTermLogs.value = emptyList()
+    }
+
+    // --- Hermes Mobile Control Edition (v5.0.0) ---
+
+    val kanbanTasks = app.kanbanStore.tasks
+
+    private val _hubSkills = MutableStateFlow(com.hermes.nativeagent.core.skills.OfficialSkillCatalog.featured)
+    val hubSkills: StateFlow<List<com.hermes.nativeagent.data.model.OfficialSkillEntry>> = _hubSkills.asStateFlow()
+
+    private val _isLoadingHub = MutableStateFlow(false)
+    val isLoadingHub: StateFlow<Boolean> = _isLoadingHub.asStateFlow()
+
+    private val _hubError = MutableStateFlow<String?>(null)
+    val hubError: StateFlow<String?> = _hubError.asStateFlow()
+
+    private val _installingSkillSlug = MutableStateFlow<String?>(null)
+    val installingSkillSlug: StateFlow<String?> = _installingSkillSlug.asStateFlow()
+
+    fun updateUseDynamicColor(enabled: Boolean) {
+        app.settingsRepository.update { it.copy(useDynamicColor = enabled) }
+    }
+
+    fun updateContextWindowLimit(limit: Int) {
+        app.settingsRepository.update { it.copy(contextWindowLimit = limit.coerceIn(4_000, 2_000_000)) }
+    }
+
+    fun updateCronJob(job: CronJob, title: String, prompt: String, intervalMinutes: Long) {
+        val safeInterval = intervalMinutes.coerceAtLeast(15L)
+        val updated = job.copy(
+            title = title.trim().ifBlank { job.title },
+            prompt = prompt.trim().ifBlank { job.prompt },
+            intervalMinutes = safeInterval
+        )
+        db.upsertCronJob(updated)
+        if (updated.enabled) app.cronScheduler.schedule(updated.id, safeInterval)
+        _cronJobs.value = db.listCronJobs()
+        showToast("Jadwal '${updated.title}' diperbarui.")
+    }
+
+    fun addKanbanTask(title: String, description: String, status: com.hermes.nativeagent.data.model.KanbanStatus = com.hermes.nativeagent.data.model.KanbanStatus.TODO) {
+        app.kanbanStore.add(title, description, status, settings.value.defaultAgentId.ifBlank { "default" })
+        showToast("Tugas Kanban ditambahkan.")
+    }
+
+    fun moveKanbanTask(id: String, status: com.hermes.nativeagent.data.model.KanbanStatus) {
+        app.kanbanStore.move(id, status)
+    }
+
+    fun updateKanbanTask(task: com.hermes.nativeagent.data.model.KanbanTask) {
+        app.kanbanStore.update(task)
+        showToast("Tugas Kanban diperbarui.")
+    }
+
+    fun deleteKanbanTask(id: String) {
+        app.kanbanStore.delete(id)
+        showToast("Tugas Kanban dihapus.")
+    }
+
+    fun refreshOfficialSkillHub() {
+        if (_isLoadingHub.value) return
+        viewModelScope.launch {
+            _isLoadingHub.value = true
+            _hubError.value = null
+            com.hermes.nativeagent.core.skills.OfficialSkillCatalog.fetchLiveIndex(app.sharedHttpClient)
+                .onSuccess { list -> _hubSkills.value = list }
+                .onFailure { err ->
+                    _hubSkills.value = com.hermes.nativeagent.core.skills.OfficialSkillCatalog.featured
+                    _hubError.value = "Menampilkan katalog bawaan (${err.message})"
+                }
+            _isLoadingHub.value = false
+        }
+    }
+
+    fun installOfficialSkill(entry: com.hermes.nativeagent.data.model.OfficialSkillEntry) {
+        if (_installingSkillSlug.value != null) return
+        val url = com.hermes.nativeagent.core.skills.OfficialSkillCatalog.rawUrlFor(entry)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _installingSkillSlug.value = entry.slug
+            val res = runCatching {
+                val req = okhttp3.Request.Builder().url(url).get().build()
+                app.sharedHttpClient.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) error("HTTP ${r.code}")
+                    r.body?.string().orEmpty()
+                }
+            }
+            res.onSuccess { raw ->
+                val parsed = com.hermes.nativeagent.core.skills.SkillManager.parseSkillFile(
+                    slug = entry.slug,
+                    raw = raw,
+                    updatedAt = System.currentTimeMillis()
+                )
+                app.skillManager.saveSkill(
+                    name = parsed.name.ifBlank { entry.name },
+                    description = parsed.description.ifBlank { entry.description },
+                    tags = (parsed.tags + entry.category).distinct(),
+                    body = parsed.body.ifBlank { raw }
+                )
+                _skills.value = app.skillManager.listSkills()
+                showToast("Skill '${entry.slug}' berhasil dipasang!")
+            }.onFailure { err ->
+                showToast("Gagal memasang '${entry.slug}': ${err.message}")
+            }
+            _installingSkillSlug.value = null
+        }
+    }
+
+    fun listManagedProcesses(): List<com.hermes.nativeagent.core.tools.ManagedProcessInfo> =
+        app.processRegistry.list()
+
+    fun readManagedProcessLog(id: String): String =
+        app.processRegistry.readLog(id).orEmpty()
+
+    fun killManagedProcess(id: String) {
+        app.processRegistry.kill(id)
+        showToast("Proses $id dihentikan.")
+    }
+
+    data class AnalyticsSummary(
+        val sessionCount: Int,
+        val messageCount: Int,
+        val estimatedTokens: Int,
+        val toolCallCount: Int,
+        val topModels: List<Pair<String, Int>>,
+        val topTools: List<Pair<String, Int>>
+    )
+
+    fun computeAnalytics(): AnalyticsSummary {
+        val allSessions = _sessions.value
+        val allMsgs = runCatching { db.listAllMessages(1000) }.getOrDefault(emptyList())
+        val estTokens = com.hermes.nativeagent.core.agent.ContextCompressor.estimateHistoryTokens(allMsgs)
+        val toolCounts = mutableMapOf<String, Int>()
+        val modelCounts = mutableMapOf<String, Int>()
+        allMsgs.forEach { msg ->
+            if (msg.modelUsed.isNotBlank()) {
+                val m = msg.modelUsed.substringAfterLast('/')
+                modelCounts[m] = (modelCounts[m] ?: 0) + 1
+            }
+            msg.toolTraces.forEach { t ->
+                toolCounts[t.name] = (toolCounts[t.name] ?: 0) + 1
+            }
+        }
+        return AnalyticsSummary(
+            sessionCount = allSessions.size,
+            messageCount = allMsgs.size,
+            estimatedTokens = estTokens,
+            toolCallCount = toolCounts.values.sum(),
+            topModels = modelCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value },
+            topTools = toolCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value }
+        )
     }
 
     fun showToast(msg: String) {

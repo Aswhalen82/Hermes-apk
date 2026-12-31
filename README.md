@@ -23,6 +23,15 @@ Aplikasi **Hermes Agent native Android** berbasis **Kotlin + Jetpack Compose (Ma
   - **Skills Hub** — kelola `SKILL.md` lokal maupun pasang langsung dari URL raw GitHub.
   - 13 perintah slash (`/new`, `/sessions`, `/fork`, `/rename`, `/retry`, `/compress`, `/todo`, `/goal`, `/model`, `/skin`, `/accent`, `/export`, `/help`).
   - Markdown kaya (heading, blok kode, tabel, task checklist), server MCP Streamable HTTP, Cron via WorkManager, dan suara native (`SpeechRecognizer` / `TextToSpeech`).
+- **Hermes Mobile Control Edition (`v5.0.0`)**:
+  - **Desain Bersih & Lega Ala Mobile Control** — terinspirasi dari `Hy4ri/hermes-mobile` (Apache-2.0): top bar chat minimalis (`[≡] Hermes [+] [⋮]`), kanvas kosong tenang (`Session created`), bar konteks tipis tepat di atas komposer (`token / limit` + `%`), dan komposer kapsul `24dp` dengan tombol `+` sheet alat, pill model+effort terpadu, serta tombol bulat pintar (`Mic` / `Send` / `Stop`).
+  - **Navigasi Grup `AI Agent Control`** — sidebar terkelompok rapi (**CONVERSE**: `Chat`, `History`, `Profiles`, `Inbox` • **AUTOMATE**: `Cron`, `Kanban`, `Library` • **CONFIGURE**: `Skills`, `Models`, `Memory & MCP` • **INSPECT**: `Gateway & Ubuntu`, `Logs`, `Processes`, `Analytics`, `Files` • tombol kapsul `Settings` di bawah).
+  - **Halaman Baru Terdedikasi**:
+    - **Models** — kartu *Model Settings*, pencarian kapsul, *Pinned Models* dengan border aksen aktif, dan accordion provider dengan auto-fetch langsung.
+    - **Skills (`Installed | Browse Hub`)** — jelajahi & pasang `SKILL.md` resmi langsung dari `NousResearch/hermes-agent` via GitHub.
+    - **Cron** — kartu bersih dengan badge `Active / Paused` dan aksi cepat Edit, Jalankan, Pause/Resume, Hapus.
+    - **History**, **Kanban** (*Todo / Dikerjakan / Selesai* + tombol *Kirim ke Chat*), **Logs**, **Processes**, **Analytics**, dan **Files**.
+  - **11 Tema + Material You** — default baru **Slate Teal** gelap/terang, *Monochrome*, *Gruvbox*, *Catppuccin*, *Nord*, *Garnet*, *AMOLED Black*, *Cosmic Navy*, *Classic Amber*, *GitHub Light*, plus opsi warna dinamis Android 12+.
 - **Hermes Desktop Edition (`v4.0.0`)**:
   - **Shell Desktop Responsif** — di tablet/layar lebar (`>= 840dp`) tampil dengan sidebar kiri menetap dan panel kanan **Workspace** sejajar (*split pane*); di HP tampil sebagai slide-out drawer & bottom sheet.
   - **Sidebar Kotak Machine → Agents → Nested Chats** — grup mesin (*Ubuntu 24.04 Lokal* / *Remote Gateway* / *On-Device Engine*), daftar agen berwarna yang bisa dilipat/dibuka, riwayat chat menjorok dengan garis pandu vertikal, bagian **Pinned**, **Hidden agents** terpisah di luar scroll, dan 3 kerapatan tampilan (*Default*, *Compact*, *Extra compact*).

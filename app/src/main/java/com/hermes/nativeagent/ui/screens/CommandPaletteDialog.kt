@@ -162,13 +162,21 @@ fun CommandPaletteDialog(
 
         // Navigation pages
         val navMeta = listOf(
-            NavDest.CHAT to ("Chats" to Icons.Rounded.ChatBubbleOutline),
+            NavDest.CHAT to ("Chat" to Icons.Rounded.ChatBubbleOutline),
+            NavDest.HISTORY to ("History" to Icons.Rounded.Search),
+            NavDest.AGENTS to ("Profiles (Agents)" to Icons.Rounded.Group),
+            NavDest.INBOX to ("Inbox" to Icons.Rounded.Inbox),
+            NavDest.CRON to ("Cron" to Icons.Rounded.Schedule),
+            NavDest.KANBAN to ("Kanban Board" to Icons.Rounded.FolderOpen),
             NavDest.LIBRARY to ("Library (Artefak & Kode)" to Icons.Rounded.FolderOpen),
-            NavDest.AGENTS to ("Agents (Multi-Profil)" to Icons.Rounded.Group),
-            NavDest.CRON to ("Routines (Jadwal Otomatis)" to Icons.Rounded.Schedule),
-            NavDest.INBOX to ("Inbox (Aktivitas & Izin)" to Icons.Rounded.Inbox),
-            NavDest.CAPABILITIES to ("Capabilities (Memori, Skill, MCP)" to Icons.Rounded.AutoAwesome),
-            NavDest.LINUX to ("Runtime Ubuntu 24.04" to Icons.Rounded.Terminal),
+            NavDest.SKILLS to ("Skills & Browse Hub" to Icons.Rounded.AutoAwesome),
+            NavDest.MODELS to ("Models & Providers" to Icons.Rounded.Psychology),
+            NavDest.CAPABILITIES to ("Memory & MCP" to Icons.Rounded.AutoAwesome),
+            NavDest.LINUX to ("Gateway & Ubuntu 24.04" to Icons.Rounded.Terminal),
+            NavDest.LOGS to ("Logs" to Icons.Rounded.Terminal),
+            NavDest.PROCESSES to ("Processes" to Icons.Rounded.Terminal),
+            NavDest.ANALYTICS to ("Analytics" to Icons.Rounded.Settings),
+            NavDest.FILES to ("Files" to Icons.Rounded.FolderOpen),
             NavDest.SETTINGS to ("Settings" to Icons.Rounded.Settings)
         )
         navMeta.forEach { (dest, pair) ->

@@ -560,6 +560,23 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Material You (Warna Dinamis)", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                                Text("Ikuti warna wallpaper sistem Android 12+", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = ext.textDim)
+                            }
+                            Switch(
+                                checked = settings.useDynamicColor,
+                                onCheckedChange = { viewModel.updateUseDynamicColor(it) }
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text("Aksen Warna", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
                     Spacer(Modifier.height(8.dp))
@@ -777,7 +794,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Hermes Native v4.0.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
+                        text = "Hermes Native v5.0.0 • MIT License\nKredensial disimpan terenkripsi lokal di perangkat dan tidak ikut dalam ekspor JSON.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textMuted
                     )

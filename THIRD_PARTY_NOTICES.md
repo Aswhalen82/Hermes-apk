@@ -27,3 +27,7 @@ This application bundles the following prebuilt `arm64-v8a` native binaries in `
 
 - **Ubuntu Base 24.04.5 LTS ARM64** (`ubuntu-base-24.04.5-base-arm64.tar.gz`) — downloaded directly from Canonical (`https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz`, SHA-256 `a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2`) under Ubuntu/Debian component licenses.
 - **NousResearch/hermes-agent** — cloned directly from `https://github.com/NousResearch/hermes-agent.git` under the MIT License.
+
+## Design & Palette Inspiration
+
+- **Hy4ri/hermes-mobile** (`https://github.com/Hy4ri/hermes-mobile`, Apache License 2.0) — navigation grouping (`Converse / Automate / Configure / Inspect`), Slate Teal/Monochrome/Gruvbox/Nord/Garnet/AMOLED color palette references, and mobile-first Models/Skills Hub/Cron/Chat control layout patterns. All application code in this repository is written natively in Kotlin/Compose for this project.

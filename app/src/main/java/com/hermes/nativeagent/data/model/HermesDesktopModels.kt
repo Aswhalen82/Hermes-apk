@@ -75,3 +75,30 @@ enum class WorkspacePaneTab(val label: String) {
     TERMINAL("Terminal"),
     ITEMS("Items")
 }
+
+@Serializable
+enum class KanbanStatus(val label: String) {
+    TODO("Todo"),
+    IN_PROGRESS("Dikerjakan"),
+    DONE("Selesai")
+}
+
+@Serializable
+data class KanbanTask(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val status: KanbanStatus = KanbanStatus.TODO,
+    val agentId: String = "default",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class OfficialSkillEntry(
+    val slug: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val rawPath: String,
+    val source: String = "official"
+)
