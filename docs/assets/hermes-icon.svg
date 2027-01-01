@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="4" y="4" width="100" height="100" rx="24" ry="24" />
+    </clipPath>
+    <linearGradient id="bgGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="108" y2="108">
+      <stop offset="0" stop-color="#0A1012" />
+      <stop offset="0.52" stop-color="#101A1E" />
+      <stop offset="1" stop-color="#090E11" />
+    </linearGradient>
+    <radialGradient id="auroraGrad" gradientUnits="userSpaceOnUse" cx="54" cy="46" r="52">
+      <stop offset="0" stop-color="#80D5D2" stop-opacity="0.22" />
+      <stop offset="0.48" stop-color="#A3C9EC" stop-opacity="0.09" />
+      <stop offset="1" stop-color="#0F1416" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wingLeft" gradientUnits="userSpaceOnUse" x1="26" y1="33" x2="46" y2="50">
+      <stop offset="0" stop-color="#B2E1FF" />
+      <stop offset="1" stop-color="#80D5D2" />
+    </linearGradient>
+    <linearGradient id="wingRight" gradientUnits="userSpaceOnUse" x1="82" y1="33" x2="62" y2="50">
+      <stop offset="0" stop-color="#B2E1FF" />
+      <stop offset="1" stop-color="#80D5D2" />
+    </linearGradient>
+    <linearGradient id="spireGrad" gradientUnits="userSpaceOnUse" x1="54" y1="26" x2="54" y2="82">
+      <stop offset="0" stop-color="#DDF9F8" />
+      <stop offset="0.45" stop-color="#80D5D2" />
+      <stop offset="1" stop-color="#4BA3C7" />
+    </linearGradient>
+    <filter id="emblemGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="2.2" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <!-- Deep Slate Teal obsidian base -->
+    <rect x="0" y="0" width="108" height="108" fill="url(#bgGrad)" />
+    <!-- Soft radial teal aurora glow -->
+    <rect x="0" y="0" width="108" height="108" fill="url(#auroraGrad)" />
+    <!-- Hairline geometric precision ring -->
+    <circle cx="54" cy="54" r="33" fill="none" stroke="#80D5D2" stroke-opacity="0.16" stroke-width="0.9" />
+
+    <!-- Emblem -->
+    <g filter="url(#emblemGlow)">
+      <!-- Left primary wing blade -->
+      <path d="M45.5,45.5 L26.5,33.5 C31,42.5 36,47.5 44.2,50 Z" fill="url(#wingLeft)" />
+      <!-- Left secondary feather -->
+      <path d="M43.8,51.5 L31.2,48.2 C34.5,54.2 38.2,57.2 44.8,57.8 Z" fill="#80D5D2" fill-opacity="0.7" />
+      <!-- Right primary wing blade -->
+      <path d="M62.5,45.5 L81.5,33.5 C77,42.5 72,47.5 63.8,50 Z" fill="url(#wingRight)" />
+      <!-- Right secondary feather -->
+      <path d="M64.2,51.5 L76.8,48.2 C73.5,54.2 69.8,57.2 63.2,57.8 Z" fill="#80D5D2" fill-opacity="0.7" />
+      <!-- Central geometric Hermes diamond-spire -->
+      <path d="M54,26 L63.5,46 L54,82 L44.5,46 Z" fill="url(#spireGrad)" />
+      <!-- Recessed obsidian spine cutout -->
+      <path d="M54,36.5 L58.2,46.5 L54,69 L49.8,46.5 Z" fill="#0E171A" />
+      <!-- Luminous central energy spark -->
+      <path d="M54,42.2 L56.4,46.5 L54,50.8 L51.6,46.5 Z" fill="#ECFFFE" />
+    </g>
+  </g>
+
+  <!-- Crisp rim highlight for dark & light README backgrounds -->
+  <rect x="4.5" y="4.5" width="99" height="99" rx="23.5" ry="23.5" fill="none" stroke="#80D5D2" stroke-opacity="0.28" stroke-width="1" />
+</svg>
